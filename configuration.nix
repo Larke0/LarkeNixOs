@@ -34,7 +34,6 @@
     themePackages = [ pkgs.nixos-bgrt-plymouth ];
   };
 
-  boot.initrd.systemd.enable = true;
 
   boot.kernelParams = [
     "quiet"
@@ -48,7 +47,6 @@
   ];
 
   boot.consoleLogLevel = 0;
-  boot.initrd.verbose = false;
 
   # TPM
   security.tpm2.enable = true;
@@ -78,6 +76,7 @@
   ###################
 
   time.timeZone = "America/Fortaleza";
+  environment.etc."timezone".text = config.time.timeZone;
 
   i18n.defaultLocale = "en_US.UTF-8";
   console = {
@@ -270,7 +269,6 @@
     VISUAL = "nvim";
     EDITOR = "nvim";
 
-    GST_PLUGIN_SYSTEM_PATH_1_0 = "/run/current-system/sw/lib/gstreamer-1.0";
   };
 
 
@@ -286,7 +284,9 @@
 
     package = pkgs.steam.override {
       extraPkgs = pkgs: [ pkgs.directx-shader-compiler ];
+      extraBwrapArgs = [ "--unsetenv TZDIR" ];
       extraEnv = {
+        TZ = "America/Fortaleza";
         # PROTON_ENABLE_WAYLAND = "1"; # Forces Proton to use Wayland natively
         # RADV_PERFTEST = "gpl";     # AMD-specific Vulkan optimizations
       };
@@ -343,7 +343,6 @@
   # Proton-GE support
   environment.sessionVariables = {
     STEAM_EXTRA_COMPAT_TOOLS_PATHS = "~/.steam/root/compatibilitytools.d";
-    MANGOHUD = "1";
   };
 
   hardware.steam-hardware.enable = true;
@@ -474,6 +473,9 @@
     p7zip          # 7z archives
     
     # System utils
+    file-roller
+    gnutar
+    xz 
     onlyoffice-desktopeditors
     easyeffects
     deepfilternet
@@ -495,7 +497,6 @@
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-ugly
-    gst_all_1.gst-vaapi
     (texlive.combine {
       inherit (texlive)
       scheme-medium

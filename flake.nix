@@ -2,21 +2,20 @@
 	description = "LarkeOS config";
 
 	inputs = {
-		nixpkgs.url = "nixpkgs/nixos-26.05";
+		nixpkgs.url = "nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=v0.7.0";
     hydra-launcher.url = "path:/etc/nixos/modules/hydra-launcher";
     nixcord.url = "github:FlameFlag/nixcord";
     caelestia-shell = {
       url = "github:caelestia-dots/shell";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
     helium = {
       url = "github:AlvaroParker/helium-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 		home-manager = {
-			url = "github:nix-community/home-manager/release-26.05";
+			url = "github:nix-community/home-manager/release-26.11";
 			inputs.nixpkgs.follows = "nixpkgs";
 		};
 

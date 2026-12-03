@@ -326,7 +326,7 @@ in
     # Core framework settings
     discord = {
       vencord.enable = true;  # Enable Vencord plugin client runtime injection
-      openASAR.enable = true; # Open-source lightweight Discord client layout optimizations
+      openASAR.enable = false; # Open-source lightweight Discord client layout optimizations
     };
     
     # Custom interface overrides styling insertion zone
