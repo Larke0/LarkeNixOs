@@ -15,7 +15,8 @@
   boot.loader.systemd-boot.consoleMode = "max";
   boot.loader.efi.canTouchEfiVariables = true;
 
-  boot.kernelPackages = pkgs.linuxPackages;
+  #boot.kernelPackages = pkgs.linuxPackages;
+  boot.kernelPackages = pkgs.linuxPackages_cachyos;
 
   # Load v4l2loopback for virtual camera support
   boot.extraModulePackages = with config.boot.kernelPackages; [ v4l2loopback ];

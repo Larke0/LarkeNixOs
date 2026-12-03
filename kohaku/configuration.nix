@@ -3,7 +3,6 @@
 {
   networking.hostName = "kohaku";
 
-  # AMD GPU if needed
 
   # Gaming optimizations
   programs.gamemode = {
@@ -164,4 +163,15 @@
       ];
     };
   };
+
+  #chaotic.cachyos-eac.enable = true;
+
+  #specialisation.eac.configuration = { pkgs, lib, ... }: {
+  #  boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
+  #  boot.extraModulePackages = lib.mkForce [ ];
+  #  boot.kernelModules = lib.mkForce [ ];
+  #  environment.systemPackages = [ pkgs.epic-games-launcher ];
+  #};
+
 }
+

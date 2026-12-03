@@ -33,6 +33,9 @@
       url = "github:Gerg-L/spicetify-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    chaotic = {
+      url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
+    };
 	};
 
   outputs = inputs@{ self, nixpkgs, home-manager, nix-flatpak, ... }:
@@ -52,6 +55,7 @@
         ./modules/conda.nix
         ./modules/quartus.nix
         inputs.hydra-launcher.nixosModules.hydra-launcher
+        inputs.chaotic.nixosModules.default
         home-manager.nixosModules.home-manager
         {
           home-manager = {
