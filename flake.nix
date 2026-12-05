@@ -54,6 +54,7 @@
         ./${hostname}/configuration.nix
         ./modules/conda.nix
         ./modules/quartus.nix
+        ./modules/sddm-caelestia.nix
         inputs.hydra-launcher.nixosModules.hydra-launcher
         inputs.chaotic.nixosModules.default
         home-manager.nixosModules.home-manager

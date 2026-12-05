@@ -99,9 +99,34 @@
 
   # Desktop-only packages
   environment.systemPackages = with pkgs; [
-    (llama-cpp.override { vulkanSupport = true; })
+    (pkgs-unstable.llama-cpp.override { vulkanSupport = true; })
     wtype
   ];
+
+  systemd.user.services.llama-server = {
+    description = "llama.cpp Vulkan inference server";
+    after = [ "network.target" ];
+    wantedBy = [ "default.target" ];
+
+    environment = {
+      MANGOHUD = "0";
+    };
+
+    serviceConfig = {
+      ExecStart = ''
+        ${pkgs.llama-cpp.override { vulkanSupport = true; }}/bin/llama-server \
+          --models-preset %h/.ai/models.ini \
+          --models-max 1 \
+          --sleep-idle-seconds 900 \
+          --parallel 1 \
+          --host 127.0.0.1 \
+          --port 8090
+      '';
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
+
 
   programs.quartus.enable = true;
 
@@ -121,6 +146,7 @@
     enable = true;
     port = 8080; 
     environment = {
+      WEBUI_AUTH = "False";
       OLLAMA_API_BASE_URL = "http://127.0.0.1:11434";
       
       # Tell Open WebUI to allow web search
@@ -170,8 +196,16 @@
   #  boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
   #  boot.extraModulePackages = lib.mkForce [ ];
   #  boot.kernelModules = lib.mkForce [ ];
-  #  environment.systemPackages = [ pkgs.epic-games-launcher ];
+  #
+  #  boot.initrd.allowMissingModules = true;
+  #
+  #  # Built into this kernel (no .ko file), so modprobe fails on them
+  #  boot.initrd.availableKernelModules = lib.mkForce (
+  #    lib.subtractLists
+  #      [ "aes" "ahci" "cbc" "ecb" "sd_mod" "sha1" "sha256" "sha512" "xts" ]
+  #      config.boot.initrd.availableKernelModules
+  #  );
+  #  
   #};
-
 }
 
