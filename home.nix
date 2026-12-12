@@ -88,15 +88,17 @@ in
     # Logic loaded into every interactive terminal session
     interactiveShellInit = ''
         # Initialize and load Starship prompt styling
-        starship init fish | source
-        
-        # Enable transient prompt support (hides old prompts upon hitting enter 
-        # to maximize terminal vertical scannability)
-        function starship_transient_prompt_func
-            starship module character
+        if type -q starship
+            starship init fish | source
+
+            # Enable transient prompt support (hides old prompts upon hitting enter
+            # to maximize terminal vertical scannability)
+            function starship_transient_prompt_func
+                starship module character
+            end
+            enable_transience
         end
-        enable_transience
-        
+
         # Mute the default greeting banner for a clean look
         set -g fish_greeting
     '';

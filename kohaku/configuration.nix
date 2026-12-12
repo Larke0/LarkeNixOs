@@ -190,22 +190,43 @@
     };
   };
 
-  #chaotic.cachyos-eac.enable = true;
+  # Sign Boot for secure boot
+  boot.loader.systemd-boot.extraInstallCommands = ''
+    for f in /boot/EFI/nixos/*.efi; do
+      case "$f" in
+        *cachyos-eac*) continue ;;
+      esac
+      ${pkgs.sbctl}/bin/sbctl sign -s "$f" 2>/dev/null || true
+    done
+  '';
 
-  #specialisation.eac.configuration = { pkgs, lib, ... }: {
-  #  boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
-  #  boot.extraModulePackages = lib.mkForce [ ];
-  #  boot.kernelModules = lib.mkForce [ ];
-  #
-  #  boot.initrd.allowMissingModules = true;
-  #
-  #  # Built into this kernel (no .ko file), so modprobe fails on them
-  #  boot.initrd.availableKernelModules = lib.mkForce (
-  #    lib.subtractLists
-  #      [ "aes" "ahci" "cbc" "ecb" "sd_mod" "sha1" "sha256" "sha512" "xts" ]
-  #      config.boot.initrd.availableKernelModules
-  #  );
-  #  
-  #};
+
+  chaotic.cachyos-eac.enable = true;
+
+  specialisation.eac.configuration = { pkgs, lib, ... }: {
+    boot.extraModulePackages = lib.mkForce [ ];
+    boot.kernelModules = lib.mkForce [ ];
+
+    boot.kernelParams = [ "amd_iommu=on" ];
+
+    #boot.initrd.allowMissingModules = true;
+
+    services.journald.settings.Journal.SyncIntervalSec = "5s";
+
+    boot.initrd.availableKernelModules = lib.mkForce (
+      lib.subtractLists
+        [ "aes" "ahci" "cbc" "ecb" "sd_mod" "sha1" "sha256" "sha512" "xts" ]
+        config.boot.initrd.availableKernelModules
+    );
+
+    boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor (
+      pkgs.linux_cachyos-eac-bin.overrideAttrs (old: {
+        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.kmod ];
+        postInstall = (old.postInstall or "") + ''
+          depmod -b "$out" ${old.passthru.modDirVersion}
+        '';
+      })
+    ));
+  };
 }
 

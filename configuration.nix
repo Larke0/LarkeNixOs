@@ -134,7 +134,8 @@
     enable32Bit = true;
     extraPackages = with pkgs; [
         rocmPackages.clr.icd
-      ];
+    ];
+    extraPackages32 = [ pkgs.pkgsi686Linux.freetype ];
   };
 
   hardware.i2c.enable = true;
@@ -201,6 +202,8 @@
     ];
   };
 
+  users.users.larke.autoSubUidGidRange = true;
+
   security.pam.services.hyprlock = {
     enableGnomeKeyring = true;
   };
@@ -249,7 +252,20 @@
   ###################
   ### PROGRAMS    ###
   ###################
- 
+
+
+  systemd.tmpfiles.rules = [
+    "L+ /bin/bash - - - - ${pkgs.bash}/bin/bash"
+    "L+ /lib/ld-linux.so.2 - - - - ${pkgs.pkgsi686Linux.glibc}/lib/ld-linux.so.2"
+    "L+ /lib/libfreetype.so.6 - - - - ${pkgs.pkgsi686Linux.freetype}/lib/libfreetype.so.6"
+  ];
+
+
+  programs.appimage = {
+    enable = true;
+    binfmt = true;
+  };
+
   services.ratbagd.enable = true;
 
   virtualisation.containers.enable = true;
@@ -429,6 +445,8 @@
     zoxide
 
     # Gaming
+    cabextract
+    umu-launcher
     gamescope
     mangohud
     wineWow64Packages.staging
