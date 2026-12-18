@@ -139,5 +139,5 @@ end
 -- Keybinds
 -- ---------------------------------------------------------------------------
 
-hl.bind("SUPER + G", hl.dsp.exec_cmd(TOGGLE_GAMES))
+hl.bind("SUPER + G", hl.dsp.exec_cmd("game-toggle"))
 hl.bind("SUPER + ALT + G", toggle_active_game)

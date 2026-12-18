@@ -415,6 +415,45 @@ in
     cli.enable = true;
   };
 
+  # Shared toggle, used by SUPER + G and the controller listener
+  home.packages = [
+    (pkgs.writeShellScriptBin "game-toggle" ''
+      export PATH=${lib.makeBinPath [ pkgs.jq pkgs.libnotify ]}:/run/current-system/sw/bin:$PATH
+
+      current=$(hyprctl -j activeworkspace | jq -r .name)
+      if [ "$current" = "games" ]; then
+        hyprctl dispatch 'hl.dsp.focus({ workspace = "previous_per_monitor" })'
+      else
+        count=$(hyprctl -j workspaces | jq -r '.[] | select(.name == "games") | .windows')
+        if [ -n "$count" ] && [ "$count" -gt 0 ]; then
+          hyprctl dispatch 'hl.dsp.focus({ workspace = "name:games" })'
+        else
+          notify-send -t 2000 'Game Workspace' 'No games open'
+        fi
+      fi
+    '')
+  ];
+
+  # Runs the controller listener for the whole session
+  systemd.user.services.controller-home = {
+    Unit = {
+      Description = "Controller home button toggles the games workspace";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${pkgs.python3.withPackages (ps: [ ps.evdev ])}/bin/python3 ${./scripts/controller-home.py}";
+      Restart = "always";
+      RestartSec = 2;
+      Environment = [
+        "PATH=/etc/profiles/per-user/larke/bin:/run/current-system/sw/bin"
+      ];
+    };
+    Install = {
+      WantedBy = [ "graphical-session.target" ];
+    };
+  };
+
 
  }
 
