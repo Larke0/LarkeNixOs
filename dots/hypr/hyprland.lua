@@ -25,4 +25,4 @@ require("hyprland/specialWorkspaces")
 require("hyprland/permissions")
 
 -- 7. Load Gaming Environment Workspace Sub-Module
--- require("GameWorkspace")
+require("hyprland/gameworkspace")

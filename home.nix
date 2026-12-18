@@ -177,12 +177,11 @@ in
     "btop".source       = link "${repo}/.config/btop";
 
     # Hyprland Window Manager Architecture Modules
-    "hypr/hyprland".source      = link "${repo}/.config/hypr/hyprland";
-    "hypr/scripts".source       = link "${repo}/.config/hypr/scripts";
-    "hypr/GameWorkspace".source = link "${repo}/.config/hypr/GameWorkspace";
+    "hypr/hyprland".source      = ./dots/hypr/hyprland;
+    "hypr/scripts".source       = ./dots/hypr/scripts;
+    "hypr/hyprland.lua".source  = ./dots/hypr/hyprland.lua;
 
     # Hyprland Root Core Configuration Files (Swapped to Lua)
-    "hypr/hyprland.lua".source  = link "${repo}/.config/hypr/hyprland.lua";
     "hypr/hypridle.conf".source = link "${repo}/.config/hypr/hypridle.conf";
     "hypr/hyprlock.conf".source = link "${repo}/.config/hypr/hyprlock.conf";
     "hypr/xdph.conf".source     = link "${repo}/.config/hypr/xdph.conf";
@@ -234,7 +233,6 @@ in
     # exist so Hyprland components can write to them immediately upon initialization
     mkdir -p "$HOME/.config/hypr/hyprland"
     mkdir -p "$HOME/.config/hypr/custom"
-    touch "$HOME/.config/hypr/hyprland/theme.lua"
     touch "$HOME/.config/hypr/custom/hyprland.lua"
   '';
 

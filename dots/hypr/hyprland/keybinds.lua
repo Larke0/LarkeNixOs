@@ -90,7 +90,7 @@ hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty --class btop -e btop"))
 --hl.bind("SUPER + L", hl.dsp.exec_cmd("hyprlock"))
 hl.bind("SUPER + L", hl.dsp.exec_cmd("caelestia shell lock lock"))
-hl.bind("SUPER + Q", hl.dsp.exec_cmd("~/.config/hypr/GameWorkspace/scripts/close-window.sh"))
+hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("kill -9 $(hyprctl activewindow -j | jq .pid)"))
 
 -- Clipboard & Screenshots
@@ -105,7 +105,7 @@ hl.bind("SUPER + SUPER_L", launch_menu, { release = true })
 hl.bind("SUPER_L", disable_scroll, { non_blocking = true, locked = true, transparent = true })
 hl.bind("SUPER + SUPER_L", enable_scroll, { release = true, non_blocking = true, locked = true, transparent = true })
 
-hl.bind("SUPER + G", hl.dsp.exec_cmd("gsr-ui-cli toggle-show"))
+--hl.bind("SUPER + G", hl.dsp.exec_cmd("gsr-ui-cli toggle-show"))
 -- Replay Controls
 hl.bind("SHIFT + ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli toggle-replay"))
 hl.bind("ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli replay-save"))
