@@ -69,6 +69,23 @@ hl.on("window.open", function()
 	end
 end)
 
+-- Shell helper, run asynchronously after a window closes. Waits briefly so
+-- the closed window is gone, then returns to the previous workspace if the
+-- games workspace is now empty and we're still on it.
+local RETURN_IF_EMPTY = [==[
+sleep 0.3
+current=$(hyprctl -j activeworkspace | jq -r .name)
+count=$(hyprctl -j workspaces | jq -r '.[] | select(.name == "games") | .windows')
+if [ "$current" = "games" ] && { [ -z "$count" ] || [ "$count" -eq 0 ]; }; then
+  hyprctl dispatch 'hl.dsp.focus({ workspace = "previous_per_monitor" })'
+fi
+]==]
+
+-- When any window closes, check whether we should leave the games workspace
+hl.on("window.close", function()
+	hl.exec_cmd(RETURN_IF_EMPTY)
+end)
+
 -- ---------------------------------------------------------------------------
 -- Keybinds
 -- ---------------------------------------------------------------------------
