@@ -12,6 +12,13 @@ show_heroic() {
   [ "$fs" = 2 ] || dispatch 'window.fullscreen({ mode = "fullscreen" })'
 }
 
+# Special workspace open above games: close it, like Super+G does
+special=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .specialWorkspace.name // ""')
+if [ -n "$special" ] && [ "$(hyprctl -j activeworkspace | jq -r .name)" = games ]; then
+  dispatch "workspace.toggle_special('${special#special:}')"
+  exit 0
+fi
+
 # Focus is on the other monitor and the main one is showing heroic or games
 focused=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')
 main=$(hyprctl -j workspaces | jq -r '.[] | select(.name == "games") | .monitor')
