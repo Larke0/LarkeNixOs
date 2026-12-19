@@ -6,6 +6,7 @@
 local HOME = os.getenv("HOME")
 local STATE_FILE = HOME .. "/.local/state/hypr/games.tsv"
 local GAME_WS = "name:games"
+local HEROIC_WS = "name:heroic"
 local MAIN_MONITOR = monitor1
 
 -- Runs asynchronously when a saved game opens. Moves it to the games
@@ -49,10 +50,12 @@ end
 -- Workspace and placement
 -- ---------------------------------------------------------------------------
 
-if MAIN_MONITOR then
-	hl.workspace_rule({ workspace = GAME_WS, monitor = MAIN_MONITOR, persistent = true })
-else
-	hl.workspace_rule({ workspace = GAME_WS, persistent = true })
+for _, ws in ipairs({ GAME_WS, HEROIC_WS }) do
+	if MAIN_MONITOR then
+		hl.workspace_rule({ workspace = ws, monitor = MAIN_MONITOR, persistent = true })
+	else
+		hl.workspace_rule({ workspace = ws, persistent = true })
+	end
 end
 
 -- When a window opens, if it's a saved game, let the shell decide placement
@@ -75,10 +78,14 @@ end)
 local RETURN_IF_EMPTY = [==[
 sleep 0.3
 current=$(hyprctl -j activeworkspace | jq -r .name)
-count=$(hyprctl -j workspaces | jq -r '.[] | select(.name == "games") | .windows')
-if [ "$current" = "games" ] && { [ -z "$count" ] || [ "$count" -eq 0 ]; }; then
-  hyprctl dispatch 'hl.dsp.focus({ workspace = "previous_per_monitor" })'
-fi
+case "$current" in
+  games|heroic)
+    count=$(hyprctl -j workspaces | jq -r --arg ws "$current" '.[] | select(.name == $ws) | .windows')
+    if [ -z "$count" ] || [ "$count" -eq 0 ]; then
+      /etc/profiles/per-user/larke/bin/ws-back
+    fi
+    ;;
+esac
 ]==]
 
 -- When any window closes, check whether we should leave the games workspace
@@ -93,6 +100,9 @@ end)
 -- SUPER + G: tap toggles the games workspace, hold opens the recorder UI
 hl.bind("SUPER + G", hl.dsp.exec_cmd("game-key press"))
 hl.bind("SUPER + G", hl.dsp.exec_cmd("game-key release"), { release = true })
+
+-- SUPER + h: Does the same as the home button incontrollers
+hl.bind("SUPER + H", hl.dsp.exec_cmd("heroic-toggle"))
 
 -- SUPER + ALT + G: add, remove or swap the focused window (see game-slot)
 hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd("game-slot"))

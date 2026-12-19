@@ -196,11 +196,13 @@
 
   users.users.larke = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "i2c" "video" "input"];
+    extraGroups = [ "wheel" "networkmanager" "i2c" "video" "input" "uinput"];
     packages = with pkgs; [
       tree
     ];
   };
+
+  hardware.uinput.enable = true;
 
   users.users.larke.autoSubUidGidRange = true;
 
