@@ -412,6 +412,141 @@ in
 
   programs.caelestia = {
     enable = true;
+
+    # Set to false if you start the shell from Hyprland instead of systemd
+    systemd.enable = true;
+
+    settings = {
+      appearance.transparency = {
+        base = 0.7;
+        enabled = true;
+        layers = 0.4;
+      };
+
+      background.wallpaperEnabled = true;
+
+      bar = {
+        activeWindow = {
+          compact = true;
+          inverted = true;
+          showOnHover = false;
+        };
+        clock.showDate = true;
+        dragThreshold = 0;
+        persistent = true;
+        popouts.statusIcons = true;
+        scrollActions.workspaces = true;
+        showOnHover = false;
+        statusIcons = [
+          { id = "lockStatus"; enabled = true; }
+          { id = "audio"; enabled = true; }
+          { id = "microphone"; enabled = false; }
+          { id = "kbLayout"; enabled = false; }
+          { id = "bluetooth"; enabled = true; }
+          { id = "battery"; enabled = false; }
+          { id = "network"; enabled = true; }
+        ];
+        tray = {
+          background = false;
+          compact = false;
+          hiddenIcons = [ "gpu-screen-recorder-ui" ];
+          recolour = false;
+        };
+        workspaces.shown = 5;
+      };
+
+      dashboard = {
+        dragThreshold = 20;
+        enabled = true;
+        showOnHover = false;
+      };
+
+      general = {
+        apps = {
+          explorer = [ "nautilus" "--new-window" ];
+          terminal = [ "kitty" ];
+        };
+        idle = {
+          inhibitWhenAudio = true;
+          inhibitWhenCharging = false;
+          lockBeforeSleep = true;
+          timeouts = [
+            {
+              enabled = true;
+              idleAction = "lock";
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 1500;
+            }
+            {
+              enabled = true;
+              idleAction = "dpms off";
+              returnAction = "dpms on";
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 300;
+            }
+            {
+              enabled = true;
+              idleAction = [ "suspendThenHibernate" ];
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 4500;
+            }
+          ];
+        };
+      };
+
+      launcher = {
+        dragThreshold = 20;
+        enabled = true;
+        hiddenApps = [
+          "amdgpu_top-tui"
+          "rofi-theme-selector"
+          "rofi"
+          "chrome-pjibgclleladliembfgfagdaldikeohf-Default"
+          "nvim-kitty"
+          "nvim"
+          "org.fcitx.fcitx5-migrator"
+        ];
+        showOnHover = false;
+      };
+
+      lock.hideNotifs = true;
+
+      services = {
+        maxVolume = 1.5;
+        sensorUnits = "Celsius";
+        weatherUnits = "Celsius";
+      };
+
+      sidebar = {
+        dragThreshold = 30;
+        enabled = true;
+        showOnHover = false;
+      };
+
+      utilities = {
+        enabled = false;
+        quickToggles = [
+          { id = "wifi"; enabled = true; }
+          { id = "bluetooth"; enabled = true; }
+          { id = "mic"; enabled = true; }
+          { id = "settings"; enabled = true; }
+          { id = "gameMode"; enabled = false; }
+          { id = "dnd"; enabled = true; }
+          { id = "vpn"; enabled = false; }
+        ];
+        toasts = {
+          capsLockChanged = false;
+          kbLayoutChanged = false;
+        };
+      };
+    };
+
     cli.enable = true;
   };
 
