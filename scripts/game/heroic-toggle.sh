@@ -1,7 +1,7 @@
 HEROIC_CLASS="com.heroicgameslauncher.hgl"
 
 dispatch() { hyprctl dispatch "hl.dsp.$1"; }
-ws_windows() { hyprctl -j workspaces | jq -r --arg n "$1" '.[] | select(.name == $n) | .windows // 0'; }
+ws_windows() { hyprctl -j workspaces | jq -r --arg n "$1" '[.[] | select(.name == $n) | .windows][0] // 0'; }
 find_heroic() { hyprctl -j clients | jq -c --arg c "$HEROIC_CLASS" '[.[] | select(.initialClass == $c)][0] // empty'; }
 
 # Focus Heroic, pull it onto the heroic workspace, and fullscreen it
@@ -31,7 +31,14 @@ if [ "$(hyprctl -j activeworkspace | jq -r .name)" = heroic ]; then
   exit 0
 fi
 
-# Elsewhere: show Heroic, starting it if it isn't running
+# Elsewhere: prefer games when it has windows
+current=$(hyprctl -j activeworkspace | jq -r .name)
+if [ "$current" != games ] && [ "$(ws_windows games)" -gt 0 ]; then
+  dispatch "focus({ workspace = 'name:games' })"
+  exit 0
+fi
+
+# Otherwise show Heroic, starting it if it isn't running
 hw=$(find_heroic)
 if [ -z "$hw" ]; then
   notify-send -t 2000 'Heroic' 'Starting Heroic...'
