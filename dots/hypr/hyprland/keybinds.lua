@@ -155,7 +155,7 @@ hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- 3. Special Workspaces
 -- -----------------------------------------------------------------------------
 local special_workspaces = {
-	P = "Whatsapp",
+	R = "Whatsapp",
 	D = "discord",
 	S = "spotify",
 	m = "mixer",
