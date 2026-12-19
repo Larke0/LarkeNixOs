@@ -420,6 +420,14 @@ in
     (pkgs.writeShellScriptBin "game-toggle" ''
       export PATH=${lib.makeBinPath [ pkgs.jq pkgs.libnotify ]}:/run/current-system/sw/bin:$PATH
 
+      # If the focused monitor has a special workspace open, close it and stop
+      special=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .specialWorkspace.name // ""')
+      if [ -n "$special" ]; then
+        name=''${special#special:}
+        hyprctl dispatch "hl.dsp.workspace.toggle_special('$name')"
+        exit 0
+      fi
+
       current=$(hyprctl -j activeworkspace | jq -r .name)
       if [ "$current" = "games" ]; then
         hyprctl dispatch 'hl.dsp.focus({ workspace = "previous_per_monitor" })'
@@ -432,6 +440,29 @@ in
         fi
       fi
     '')
+
+    (pkgs.writeShellScriptBin "game-key" ''
+      state="''${XDG_RUNTIME_DIR:-/tmp}/game-key-press"
+      HOLD_MS=500
+
+      case "$1" in
+        press)
+          date +%s%3N > "$state"
+          ;;
+        release)
+          [ -f "$state" ] || exit 0
+          start=$(cat "$state")
+          rm -f "$state"
+          held=$(( $(date +%s%3N) - start ))
+          if [ "$held" -ge "$HOLD_MS" ]; then
+            gsr-ui-cli toggle-show
+          else
+            game-toggle
+          fi
+          ;;
+      esac
+    '')
+
   ];
 
   # Runs the controller listener for the whole session

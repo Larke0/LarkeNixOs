@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Watches every gamepad for the home button (BTN_MODE) and runs game-toggle.
+# Watches every gamepad for the home button (BTN_MODE).
+# Press and release are forwarded to game-key, which decides tap vs hold.
 import subprocess
 import threading
 import time
@@ -7,11 +8,9 @@ import time
 from evdev import InputDevice, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
-DEBOUNCE = 0.5  # seconds; ignores duplicate events from virtual/duplicate nodes
 
 watched = set()
 lock = threading.Lock()
-last_toggle = 0.0
 
 
 def forget(path):
@@ -19,13 +18,8 @@ def forget(path):
         watched.discard(path)
 
 
-def toggle():
-    global last_toggle
-    now = time.monotonic()
-    if now - last_toggle < DEBOUNCE:
-        return
-    last_toggle = now
-    subprocess.Popen(["game-toggle"])
+def send(action):
+    subprocess.Popen(["game-key", action])
 
 
 def watch(path):
@@ -35,15 +29,18 @@ def watch(path):
         forget(path)
         return
 
-    # Not a gamepad: keep the path in `watched` so we don't reopen it every scan
+    # Not a gamepad: close it and let the scanner skip it until it's replugged
     if BTN_MODE not in dev.capabilities().get(ecodes.EV_KEY, []):
         dev.close()
         return
 
     try:
         for ev in dev.read_loop():
-            if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE and ev.value == 1:
-                toggle()
+            if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
+                if ev.value == 1:
+                    send("press")
+                elif ev.value == 0:
+                    send("release")
     except OSError:
         pass  # controller unplugged
     finally:
