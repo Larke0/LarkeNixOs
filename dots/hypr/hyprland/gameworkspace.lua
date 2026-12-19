@@ -82,7 +82,7 @@ case "$current" in
   games|heroic)
     count=$(hyprctl -j workspaces | jq -r --arg ws "$current" '.[] | select(.name == $ws) | .windows')
     if [ -z "$count" ] || [ "$count" -eq 0 ]; then
-      /etc/profiles/per-user/larke/bin/ws-back
+      /etc/profiles/per-user/larke/bin/ws-back any
     fi
     ;;
 esac

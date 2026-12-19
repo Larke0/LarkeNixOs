@@ -1,13 +1,32 @@
 #!/usr/bin/env python3
-# Records the last workspace that isn't games or heroic, so Super+G and the
-# home button can return there instead of to heroic.
+# Tracks workspace changes and records two things:
+#   last-normal-ws: last workspace that isn't games or heroic (used by Super+G)
+#   last-any-ws:    last workspace that isn't games (used when games empties)
 import os
 import socket
 import time
 
-SKIP = {"games", "heroic"}
+SKIP_NORMAL = {"games", "heroic"}
+SKIP_ANY = {"games"}
 runtime = os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000")
-state_path = os.path.join(runtime, "last-normal-ws")
+normal_path = os.path.join(runtime, "last-normal-ws")
+any_path = os.path.join(runtime, "last-any-ws")
+
+
+def write(path, value):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(value)
+    os.replace(tmp, path)
+
+
+def remember(name):
+    if not name or name.startswith("special:"):
+        return
+    if name not in SKIP_ANY:
+        write(any_path, name)
+    if name not in SKIP_NORMAL:
+        write(normal_path, name)
 
 
 def find_sock():
@@ -17,15 +36,6 @@ def find_sock():
     socks = [os.path.join(base, d, ".socket2.sock") for d in os.listdir(base)]
     socks = [s for s in socks if os.path.exists(s)]
     return max(socks, key=os.path.getmtime) if socks else None
-
-
-def remember(name):
-    if not name or name in SKIP or name.startswith("special:"):
-        return
-    tmp = state_path + ".tmp"
-    with open(tmp, "w") as f:
-        f.write(name)
-    os.replace(tmp, state_path)
 
 
 def read_events(sock):
