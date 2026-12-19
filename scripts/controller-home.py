@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Watches every gamepad for the home button (BTN_MODE). Home is swallowed and
-# sent to game-key; everything else is forwarded through a virtual copy of the
-# controller, which has the same name so Steam still sees a normal controller.
+# Watches gamepads: swallows the Home button (sent to game-key), forwards
+# everything else through a virtual copy, and sends notifications for
+# connect, disconnect and low battery.
+import os
 import subprocess
 import threading
 import time
@@ -9,19 +10,34 @@ import time
 from evdev import InputDevice, UInput, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
+LOW_BATTERY = 20            # alert at or below this percent
+RECOVER_ABOVE = 25          # re-arm the alert above this percent
+BATTERY_INTERVAL = 60       # seconds between battery checks
+STARTUP_QUIET = 5           # don't announce devices found at startup
+NAME_FILTER = ("controller", "gamepad")  # battery alerts only for matching models
 
+started = time.monotonic()
 lock = threading.Lock()
-watched = set()   # event paths we are already handling
-ours = set()      # event paths of virtual copies we created; never grab these
+watched = set()             # event paths we are already handling
+ours = set()                # event paths of virtual copies we created
+low_alerted = set()         # power supplies already alerted
+
+
+def notify(title, body="", urgency="normal"):
+    subprocess.Popen(["notify-send", "-a", "Controller", "-u", urgency, title, body])
+
+
+def announce_ok():
+    return time.monotonic() - started > STARTUP_QUIET
+
+
+def send(action):
+    subprocess.Popen(["game-key", action, "home"])
 
 
 def forget(path):
     with lock:
         watched.discard(path)
-
-
-def send(action):
-    subprocess.Popen(["game-key", action, "home"])
 
 
 def watch(path):
@@ -49,6 +65,9 @@ def watch(path):
                                     filtered_types=(ecodes.EV_SYN, ecodes.EV_FF))
             ours.add(ui.device.path)
 
+        if announce_ok():
+            notify("Controller connected", dev.name)
+
         for ev in dev.read_loop():
             if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
                 if ev.value == 1:
@@ -65,6 +84,8 @@ def watch(path):
                 ours.discard(ui.device.path)
             ui.close()
         if grabbed:
+            if announce_ok():
+                notify("Controller disconnected", dev.name)
             try:
                 dev.ungrab()
             except OSError:
@@ -73,6 +94,49 @@ def watch(path):
         if grabbed:
             forget(path)
 
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def check_batteries():
+    base = "/sys/class/power_supply"
+    for name in os.listdir(base):
+        supply = os.path.join(base, name)
+        if read(os.path.join(supply, "type")) != "Battery":
+            continue
+
+        model = read(os.path.join(supply, "model_name")) or name
+        if not any(word in model.lower() for word in NAME_FILTER):
+            continue
+
+        cap = read(os.path.join(supply, "capacity"))
+        if cap is None or not cap.isdigit():
+            continue
+        level = int(cap)
+
+        with lock:
+            if level <= LOW_BATTERY and name not in low_alerted:
+                low_alerted.add(name)
+                notify("Low controller battery", f"{model}: {level}%", "critical")
+            elif level > RECOVER_ABOVE:
+                low_alerted.discard(name)
+
+
+def battery_loop():
+    while True:
+        try:
+            check_batteries()
+        except OSError:
+            pass
+        time.sleep(BATTERY_INTERVAL)
+
+
+threading.Thread(target=battery_loop, daemon=True).start()
 
 while True:
     for path in list_devices():
