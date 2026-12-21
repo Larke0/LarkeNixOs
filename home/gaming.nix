@@ -55,9 +55,4 @@ in
   };
 
 
-  home.file.".local/share/millennium/plugins/me.tysmith.steam-native-notifications.star".source =
-    pkgs.fetchurl {
-      url = "https://github.com/tyvsmith/steam-native-notifications/releases/latest/download/me.tysmith.steam-native-notifications.star";
-      hash = "sha256-zVTKOqSc2u4eci6XjdRWOVLWEYlbTz3C/oWlWiYiBEA=";
-    };
 }
