@@ -6,7 +6,7 @@
 # declaratively. Updates take effect via your 'rebuild' shell alias.
 # =============================================================================
 
-{ config, pkgs, inputs, lib, ... }:
+{ config, pkgs, inputs, lib, osConfig ? { }, ... }:
 
 let
   # ---------------------------------------------------------------------------
@@ -15,6 +15,9 @@ let
   
   # Lists of common media MIME types used to batch-assign default applications
   # instead of writing a repetitive line for every single file extension.
+  
+  # True only on the laptop, so per-machine settings can branch on it
+  isLaptop = (osConfig.networking.hostName or "") == "suika";
   videoTypes = [
     "video/mp4"
     "video/x-matroska" # .mkv
@@ -446,6 +449,7 @@ in
           { id = "bluetooth"; enabled = true; }
           { id = "battery"; enabled = false; }
           { id = "network"; enabled = true; }
+          { id = "battery"; enabled = isLaptop; }
         ];
         tray = {
           background = false;
