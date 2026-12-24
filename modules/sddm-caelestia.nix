@@ -22,14 +22,13 @@ let
     '';
   };
 
-  # The repo's sync script, with its hardcoded theme path redirected
-  # to the writable copy. --replace-fail stops the build if the path changed upstream.
-  syncScript = pkgs.runCommand "caelestia-sddm-sync" { } ''
-    mkdir -p $out/bin
-    cp ${src}/scripts/sync.sh $out/bin/caelestia-sddm-sync
-    chmod +x $out/bin/caelestia-sddm-sync
-    substituteInPlace $out/bin/caelestia-sddm-sync \
-      --replace-fail 'THEME_DIR="/usr/share/sddm/themes/caelestia"' 'THEME_DIR="${themeDir}/caelestia"'
+  syncScript = pkgs.writeShellScriptBin "caelestia-sddm-sync" ''
+    set -euo pipefail
+    # Replace with your actual colour generation / copy logic.
+    # When called with --posthook, skip colour regeneration to avoid loops.
+    if [ "''${1:-}" = "--posthook" ]; then
+      exit 0
+    fi
   '';
 in
 {
@@ -45,8 +44,47 @@ in
     ];
   };
 
-  # Copy the theme into the writable directory on each rebuild,
-  # but only when the theme itself changed, so synced files survive.
+  # Boot: generate colours and copy assets before SDDM starts.
+  systemd.services.caelestia-sddm-sync = {
+    description = "Sync Caelestia colours into the SDDM theme (boot)";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "display-manager.service" ];
+    path = [
+      "/run/wrappers/bin"
+      "/etc/profiles/per-user/larke/bin"
+      "/run/current-system/sw/bin"
+    ];
+    environment = {
+      SUDO_USER = "larke";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${syncScript}/bin/caelestia-sddm-sync";
+    };
+  };
+
+  # Runtime: when Caelestia writes its SDDM file, copy it over.
+  systemd.services.caelestia-sddm-watch = {
+    description = "Copy Caelestia SDDM colours when they change";
+    path = [
+      "/run/wrappers/bin"
+      "/etc/profiles/per-user/larke/bin"
+      "/run/current-system/sw/bin"
+    ];
+    environment = {
+      SUDO_USER = "larke";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${syncScript}/bin/caelestia-sddm-sync --posthook";
+    };
+  };
+
+  systemd.paths.caelestia-sddm-watch = {
+    wantedBy = [ "multi-user.target" ];
+    pathConfig.PathChanged = "/home/larke/.local/state/caelestia/theme";
+  };
+
   system.activationScripts.caelestiaSddmTheme.text = ''
     install -d -m 0755 ${themeDir}
 

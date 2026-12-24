@@ -447,7 +447,6 @@ in
           { id = "microphone"; enabled = false; }
           { id = "kbLayout"; enabled = false; }
           { id = "bluetooth"; enabled = true; }
-          { id = "battery"; enabled = false; }
           { id = "network"; enabled = true; }
           { id = "battery"; enabled = isLaptop; }
         ];
@@ -555,6 +554,9 @@ in
 
     cli.enable = true;
   };
+
+# Caelestia screenshots: link its screenshot folder to ~/Pictures/Screenshots
+  home.file.".cache/caelestia/screenshots".source = link "/home/larke/Pictures/Screenshots";
  }
 
 
