@@ -404,6 +404,7 @@
     unrar
     hicolor-icon-theme
     joystickwake
+    claude-code
 
     # Shell
     starship

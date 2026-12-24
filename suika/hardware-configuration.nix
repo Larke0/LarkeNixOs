@@ -10,6 +10,15 @@
   boot.kernelModules = [ "kvm-intel" ];
   boot.extraModulePackages = [ ];
 
+  boot.kernelParams = [
+    "mem_sleep_default=deep"
+    "i915.enable_psr=1"
+    "i915.enable_fbc=1"
+    "iwlwifi.power_save=1"
+    "nvidia-drm.modeset=1"
+    "nvidia-drm.fbdev=1"
+  ];
+
   fileSystems."/" =
     { device = "/dev/mapper/cryptroot";
       fsType = "btrfs";
