@@ -438,6 +438,17 @@ in
   programs.caelestia = {
     enable = true;
 
+    # Remove the unfinished "Updates" page from the settings window
+    package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        for f in PageRegistry PageCompRegistry; do
+          grep -q '// System$' modules/nexus/$f.qml
+          sed -i '/\/\/ System$/,/^        },/d' modules/nexus/$f.qml
+        done
+        ! grep -q '"Updates"' modules/nexus/PageRegistry.qml
+      '';
+    });
+
     # Set to false if you start the shell from Hyprland instead of systemd
     systemd.enable = true;
 
@@ -447,6 +458,8 @@ in
         enabled = true;
         layers = 0.4;
       };
+
+      paths.sessionGif = "";
 
       background.wallpaperEnabled = true;
 
