@@ -7,7 +7,7 @@
 local terminal = "kitty"
 local fileManager = "nautilus --new-window"
 --local menu = "rofi -show combi -modes combi -combi-modes 'drun,calc'"
-local menu = "caelestia shell drawers toggle launcher"
+local menu = "caelestia shell ipc call drawers toggle launcher"
 local browser = "zen-twilight"
 -- local toggle_scroll = "~/.config/hypr/scripts/toggle_scroll.sh"
 local monitor_empty_ws = "~/.config/hypr/scripts/monitor_empty_ws.sh"
