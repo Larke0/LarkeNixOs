@@ -209,7 +209,7 @@ in
     "hypr/hypridle.conf".source = link "${repo}/.config/hypr/hypridle.conf";
     "hypr/hyprlock.conf".source = link "${repo}/.config/hypr/hyprlock.conf";
     "hypr/xdph.conf".source     = link "${repo}/.config/hypr/xdph.conf";
-    "hypr/custom/hyprland.lua.example".source = link "${repo}/.config/hypr/custom/hyprland.lua.example";
+    "hypr/custom/hyprland.lua.example".source = ./dots/hypr/custom/hyprland.lua.example;
 
     # Desktop Toolkits Style Standard Overrides (GTK Theme Settings)
     "gtk-3.0/settings.ini".source = link "${repo}/.config/gtk-3.0/settings.ini";

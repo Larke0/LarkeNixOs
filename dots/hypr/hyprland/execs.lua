@@ -10,7 +10,6 @@ hl.on("hyprland.start", function()
 	--hl.exec_cmd("hypridle")
 	hl.exec_cmd("awww-daemon")
 	hl.exec_cmd("awww restore")
-	--  hl.exec_cmd("quickshell")
 
 	-- Desktop Application Boot Stack
 	local lock_wait = "~/.config/hypr/scripts/lock-wait.sh"
@@ -20,7 +19,6 @@ hl.on("hyprland.start", function()
 	--hl.exec_cmd("fcitx5")
 
 	-- Theming and State Sync
-	hl.exec_cmd("sleep 1 && ~/.config/quickshell/scripts/set-theme.sh")
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 	hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 

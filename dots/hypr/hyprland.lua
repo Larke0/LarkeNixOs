@@ -10,7 +10,7 @@ require("hyprland/env")
 require("hyprland/general")
 require("hyprland/rules")
 require("hyprland/looks")
-require("hyprland/theme")
+require("scheme/current")
 
 -- 3. Hotkeys Mappings Configuration Engine
 require("hyprland/keybinds")
