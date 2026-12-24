@@ -28,7 +28,7 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("sleep 3 && input-remapper-control --command autoload")
 
 	-- Local Plugin Engine Reload
-	hl.exec_cmd("sleep 3 && hyprpm reload -n")
+	--hl.exec_cmd("sleep 3 && hyprpm reload -n")
 
 	-- GPU screen recorder daemon
 	hl.exec_cmd("gsr-ui launch-daemon")
