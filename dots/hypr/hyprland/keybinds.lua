@@ -121,11 +121,6 @@ hl.bind("SHIFT + F9", hl.dsp.exec_cmd("gsr-ui-cli toggle-record-window"))
 -- Streaming
 hl.bind("ALT + F8", hl.dsp.exec_cmd("gsr-ui-cli toggle-stream"))
 
--- Screenshot Controls
-hl.bind("Print", hl.dsp.exec_cmd("gsr-ui-cli take-screenshot"))
-hl.bind("CTRL + Print", hl.dsp.exec_cmd("gsr-ui-cli take-screenshot-region"))
-hl.bind("SHIFT + Print", hl.dsp.exec_cmd("gsr-ui-cli take-screenshot-window"))
-
 -- -----------------------------------------------------------------------------
 -- 2. Directional Matrix (Focus, Move, Resize)
 -- -----------------------------------------------------------------------------
