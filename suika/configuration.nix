@@ -37,28 +37,24 @@
   ];
 
   # Laptop power management
-  services.auto-cpufreq = {
-    enable = true;
-    settings = {
-      battery = {
-        governor = "powersave";
-        turbo = "never";
-      };
-      charger = {
-        governor = "performance";
-        turbo = "auto";
-      };
-    };
-  };
 
   services.thermald.enable = true;
   services.upower.enable = true;
 
-   # TLP for deep hardware-level power management
+  # TLP is the only power manager. Do not add auto-cpufreq back: it overrides
+  # the energy policy set here on battery, and polls constantly.
   services.tlp = {
     enable = true;
     settings = {
-      # NO CPU_SCALING_GOVERNOR lines — auto-cpufreq handles that
+      CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+      CPU_SCALING_GOVERNOR_ON_AC = "performance";
+
+      # Turbo
+      CPU_BOOST_ON_BAT = 0;
+      CPU_BOOST_ON_AC = 1;
+      CPU_HWP_DYN_BOOST_ON_BAT = 0;
+      CPU_HWP_DYN_BOOST_ON_AC = 1;
+
       CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
       CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
 
@@ -88,7 +84,11 @@
   # Nvidia power management (turn off GPU when not in use)
   hardware.nvidia.powerManagement.finegrained = true;
 
-   # Swap
+  # Do not retry the phone webcam forever in the background. When needed:
+  #   systemctl --user start phone-webcam
+  systemd.user.services.phone-webcam.wantedBy = lib.mkForce [ ];
+
+  # Swap
   zramSwap = {
     enable = true;
     algorithm = "zstd";
