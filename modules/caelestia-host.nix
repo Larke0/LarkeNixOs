@@ -1,0 +1,20 @@
+# Lets each machine's home.nix add entries to Caelestia's lists.
+# Caelestia's own settings can't combine lists from several files, so home.nix
+# appends these to the shared ones. Other settings can go straight in
+# <host>/home.nix as programs.caelestia.settings, with lib.mkForce if home.nix
+# already sets them.
+{ lib, ... }:
+
+let
+  entries = description: lib.mkOption {
+    type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
+    default = [ ];
+    inherit description;
+  };
+in
+{
+  options.caelestiaHost = {
+    statusIcons = entries "Bar status icons added after the shared ones.";
+    idleTimeouts = entries "Idle timeouts added after the shared ones.";
+  };
+}

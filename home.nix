@@ -6,7 +6,7 @@
 # declaratively. Updates take effect via your 'rebuild' shell alias.
 # =============================================================================
 
-{ config, pkgs, inputs, lib, osConfig ? { }, ... }:
+{ config, pkgs, inputs, lib, ... }:
 
 let
   # ---------------------------------------------------------------------------
@@ -16,8 +16,6 @@ let
   # Lists of common media MIME types used to batch-assign default applications
   # instead of writing a repetitive line for every single file extension.
   
-  # True only on the laptop, so per-machine settings can branch on it
-  isLaptop = (osConfig.networking.hostName or "") == "suika";
   videoTypes = [
     "video/mp4"
     "video/x-matroska" # .mkv
@@ -335,6 +333,7 @@ in
       inputs.spicetify-nix.homeManagerModules.default # Spotify custom optimization client expansion module
       inputs.caelestia-shell.homeManagerModules.default
       ./modules/caelestia-theming.nix
+      ./modules/caelestia-host.nix
       ./home/gaming.nix
   ];
 
@@ -478,8 +477,7 @@ in
           { id = "kbLayout"; enabled = false; }
           { id = "bluetooth"; enabled = true; }
           { id = "network"; enabled = true; }
-          { id = "battery"; enabled = isLaptop; }
-        ];
+        ] ++ config.caelestiaHost.statusIcons;
         tray = {
           background = false;
           compact = false;
@@ -531,7 +529,7 @@ in
               respectInhibitors = true;
               timeout = 4500;
             }
-          ];
+          ] ++ config.caelestiaHost.idleTimeouts;
         };
       };
 

@@ -57,7 +57,7 @@
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
-            users.larke = import ./home.nix;
+            users.larke.imports = [ ./home.nix ./${hostname}/home.nix ];
             backupFileExtension = "backup";
             extraSpecialArgs = { inherit inputs; };
             sharedModules = [
