@@ -334,6 +334,7 @@ in
       inputs.caelestia-shell.homeManagerModules.default
       ./modules/caelestia-theming.nix
       ./modules/caelestia-host.nix
+      ./modules/caelestia-spicetify.nix
       ./home/gaming.nix
   ];
 
@@ -354,9 +355,8 @@ in
     
     config = {
       useQuickCss = true;
-      themeLinks = [
-        "https://capnkitten.github.io/BetterDiscord/Themes/Material-Discord/css/source.css"
-      ];
+      # Written by Caelestia, and follows its colours
+      enabledThemes = [ "caelestia.theme.css" ];
       frameless = true; # Strip decoration borders off system graphical client structures
 
       # Declarative Plugin Activation Engine Flags
@@ -426,8 +426,7 @@ in
         pointer
       ];
 
-      # Graphical styling template assignment selection
-      theme = spicePkgs.themes.dribbblishDynamic;
+      # The theme is set in modules/caelestia-spicetify.nix
   };
 
   programs.caelestia = {

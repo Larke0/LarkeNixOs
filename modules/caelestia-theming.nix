@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, rofi and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -140,13 +140,45 @@ let
     '';
   };
 
+  # Spotify's palette, from the one Caelestia writes for Spicetify
+  spotifyTheme = pkgs.writeShellApplication {
+    name = "caelestia-spotify-theme";
+    runtimeInputs = with pkgs; [ coreutils gawk ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      ini="''${XDG_CONFIG_HOME:-$HOME/.config}/spicetify/Themes/caelestia/color.ini"
+      [ -e "$ini" ] || exit 0
+      tmp=$(mktemp "$state/spotify-colors.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      awk '
+        BEGIN { print ":root {" }
+        $2 == "=" && $3 ~ /^[0-9a-fA-F]+$/ && length($3) == 6 {
+          printf "  --spice-%s: #%s;\n", $1, $3
+          printf "  --spice-rgb-%s: %d,%d,%d;\n", $1, strtonum("0x" substr($3, 1, 2)),
+            strtonum("0x" substr($3, 3, 2)), strtonum("0x" substr($3, 5, 2))
+          n++
+        }
+        END { print "}"; exit n == 0 }' "$ini" > "$tmp"
+      mv "$tmp" "$state/spotify-colors.css"
+    '';
+  };
+
   postHook = pkgs.writeShellScript "caelestia-post-hook" ''
     ${kittyTheme}/bin/caelestia-kitty-theme || true
     ${rofiTheme}/bin/caelestia-rofi-theme || true
+    ${spotifyTheme}/bin/caelestia-spotify-theme || true
     ${tintFolders}/bin/caelestia-tint-folders
   '';
 in
 {
+  # The shell compiles its Discord theme with sass, but isn't packaged with it
+  home.packages = [ pkgs.dart-sass ];
+
+  # The shell only reads config.json at startup, so restart it when the hook changes
+  systemd.user.services.caelestia.Unit.X-Restart-Triggers = [
+    "${config.xdg.configFile."caelestia/config.json".source}"
+  ];
+
   # programs.caelestia.cli.settings writes cli.json, but this Caelestia reads config.json
   xdg.configFile."caelestia/config.json".text = builtins.toJSON {
     theme.postHook = "${postHook}";
