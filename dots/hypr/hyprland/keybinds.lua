@@ -89,7 +89,7 @@ hl.bind("SUPER + E", hl.dsp.exec_cmd(fileManager))
 hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty --class btop -e btop"))
 --hl.bind("SUPER + L", hl.dsp.exec_cmd("hyprlock"))
-hl.bind("SUPER + L", hl.dsp.exec_cmd("caelestia shell lock lock"))
+hl.bind("SUPER + L", hl.dsp.exec_cmd("caelestia shell ipc lock lock"))
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("kill -9 $(hyprctl activewindow -j | jq .pid)"))
 
