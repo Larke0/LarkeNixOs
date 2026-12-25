@@ -143,15 +143,6 @@ in
             echo "Pulling latest changes for /etc/nixos..."
             ngit pull
         '';
-
-        # Rebuild and switch, staying on the "eac" boot entry if it's the one running
-        rebuild = ''
-            set -l flags --fallback
-            if string match -q '*-eac' (uname -r)
-                set -a flags --specialisation eac
-            end
-            sudo nixos-rebuild switch --flake /etc/nixos#(hostname) $flags $argv
-        '';
     }; 
     
     # Terminal shorthand commands mapped to long utilities
@@ -159,13 +150,6 @@ in
       btw = "echo I use nixos, btw";
      
 
-      #Update the flake and rebuild
-      update = "sudo nix flake update --flake /etc/nixos && rebuild";
-
-      
-      
-      
-      
       zen-browser = "zen-twilight";
       zen = "zen-twilight";
 
@@ -347,6 +331,7 @@ in
       ./modules/caelestia-steam.nix
       ./modules/caelestia-nautilus.nix
       ./home/gaming.nix
+      ./home/rebuild.nix
   ];
 
   # ---------------------------------------------------------------------------
