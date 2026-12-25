@@ -429,6 +429,8 @@
     # Theming
     bibata-cursors
     papirus-icon-theme
+    qtengine # Qt platform theme that Caelestia writes its colours for
+    darkly   # Qt style used by the Caelestia qtengine config
     qt6Packages.qt6ct
     libsForQt5.qt5ct
     kdePackages.qtstyleplugin-kvantum

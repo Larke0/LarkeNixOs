@@ -116,6 +116,10 @@
     "nvidia-drm.fbdev=1"
   ];
 
+  # BIOS flash chip driver: on kernel 7.4 its two chips each hang for 5s on
+  # resume, freezing everything for 10s. Not needed for normal use.
+  boot.blacklistedKernelModules = [ "spi_intel_pci" ];
+
   # Touchpad
   services.libinput = {
     enable = true;
@@ -128,8 +132,41 @@
 
   environment.systemPackages = (with pkgs; [
     powertop
+    sbctl
   ]); 
 
 
   programs.quartus.enable = true;
+
+  # Sign the regular kernels with this laptop's own key, so they still boot
+  # with Secure Boot on. The EAC kernel is already signed by CachyOS.
+  boot.loader.systemd-boot.extraInstallCommands = ''
+    for f in /boot/EFI/nixos/*.efi; do
+      case "$f" in
+        *cachyos-eac*) continue ;;
+      esac
+      ${pkgs.sbctl}/bin/sbctl sign -s "$f" 2>/dev/null || true
+    done
+  '';
+
+  # Easy Anti-Cheat: adds an "eac" entry to the boot menu
+  chaotic.cachyos-eac.enable = true;
+
+  specialisation.eac.configuration = let
+    normalInitrdModules = config.boot.initrd.availableKernelModules;
+  in { config, pkgs, lib, ... }: {
+    boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
+
+    # Only signed modules can load, so use the signed open NVIDIA driver.
+    # v4l2loopback is already built into this kernel's module set.
+    hardware.nvidia.open = lib.mkForce true;
+    boot.extraModulePackages = lib.mkForce [ config.hardware.nvidia.package.open ];
+
+    # These are built into the EAC kernel, so they don't exist as modules.
+    boot.initrd.availableKernelModules = lib.mkForce (
+      lib.subtractLists
+        [ "aes" "ahci" "cbc" "ecb" "sd_mod" "sha1" "sha256" "sha512" "xts" ]
+        normalInitrdModules
+    );
+  };
 }

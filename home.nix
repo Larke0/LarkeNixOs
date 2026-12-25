@@ -198,6 +198,8 @@ in
     "rofi".source       = link "${repo}/.config/rofi";
     "qt6ct".source      = link "${repo}/.config/qt6ct";
     "Kvantum".source    = link "${repo}/.config/Kvantum";
+    # KDE apps read part of their palette from kdeglobals; without it they mix in light Breeze
+    "kdeglobals".source = link "${config.home.homeDirectory}/.config/qtengine/caelestia.colors";
     "btop".source       = link "${repo}/.config/btop";
 
     # Hyprland Window Manager Architecture Modules
@@ -339,6 +341,7 @@ in
       inputs.nixcord.homeModules.nixcord          # Discord styling framework extension module
       inputs.spicetify-nix.homeManagerModules.default # Spotify custom optimization client expansion module
       inputs.caelestia-shell.homeManagerModules.default
+      ./modules/caelestia-theming.nix
       ./home/gaming.nix
   ];
 
