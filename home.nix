@@ -384,7 +384,6 @@ in
         disableCallIdle.enable = false;
         fixImagesQuality.enable = true;
         fixSpotifyEmbeds.enable = true;
-        fixYoutubeEmbeds.enable = true;
         #friendsSince.enable = true;
         fullSearchContext.enable = true;
         gameActivityToggle.enable = true;
@@ -400,7 +399,6 @@ in
         translate.enable = true;
         volumeBooster.enable = true;
         voiceMessages.enable = true;
-        youtubeAdblock.enable = true;
       };
     };
   };
@@ -448,8 +446,11 @@ in
   programs.caelestia = {
     enable = true;
 
-    # Remove the unfinished "Updates" page and the power profile buttons
+    # Make toasts see-through like notifications, show the cover in the "Now
+    # playing" one, and remove the unfinished
+    # "Updates" page and the power profile buttons
     package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./modules/caelestia-toasts.patch ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
           grep -q '// System$' modules/nexus/$f.qml
@@ -599,6 +600,8 @@ in
         toasts = {
           capsLockChanged = false;
           kbLayoutChanged = false;
+          fullscreen = "all"; # show toasts over fullscreen games too
+          nowPlaying = true;
         };
       };
     };

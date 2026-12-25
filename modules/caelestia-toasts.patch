@@ -1,0 +1,137 @@
+--- a/modules/utilities/toasts/ToastItem.qml
++++ b/modules/utilities/toasts/ToastItem.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import QtQuick.Layouts
++import Quickshell.Widgets
+ import Caelestia
+ import Caelestia.Config
+ import Caelestia.I18n
+@@ -17,7 +18,9 @@
+     implicitHeight: layout.implicitHeight + Tokens.padding.large
+ 
+     radius: Tokens.rounding.large
+-    color: {
++    readonly property int shadowMargin: 20
++    readonly property bool hasImage: /^(https?|file|data):/.test(modelData.icon)
++    readonly property color fillColour: {
+         if (root.modelData.type === Toast.Success)
+             return Colours.palette.successContainer;
+         if (root.modelData.type === Toast.Warning)
+@@ -39,12 +42,28 @@
+         return Qt.alpha(colour, 0.3);
+     }
+ 
+-    Elevation {
++    // Drawn as one layer, so the shadow doesn't show through the background
++    Item {
+         anchors.fill: parent
+-        radius: parent.radius
+-        opacity: parent.opacity
++        anchors.margins: -root.shadowMargin
+         z: -1
+-        level: 3
++        opacity: Colours.layer(root.fillColour, 0).a
++        layer.enabled: true
++
++        Elevation {
++            anchors.fill: background
++            radius: background.radius
++            level: 3
++        }
++
++        StyledRect {
++            id: background
++
++            anchors.fill: parent
++            anchors.margins: root.shadowMargin
++            radius: root.radius
++            color: root.fillColour
++        }
+     }
+ 
+     RowLayout {
+@@ -65,7 +84,7 @@
+                     return Colours.palette.secondaryContainer;
+                 if (root.modelData.type === Toast.Error)
+                     return Colours.palette.error;
+-                return Colours.palette.surfaceContainerHigh;
++                return Colours.tPalette.surfaceContainerHigh;
+             }
+ 
+             implicitWidth: implicitHeight
+@@ -75,7 +94,7 @@
+                 id: icon
+ 
+                 anchors.centerIn: parent
+-                text: root.modelData.icon
++                text: root.hasImage ? "music_note" : root.modelData.icon
+                 color: {
+                     if (root.modelData.type === Toast.Success)
+                         return Colours.palette.onSuccess;
+@@ -87,6 +106,28 @@
+                 }
+                 fontStyle: Tokens.font.icon.builders.large.scale(1.2).build()
+             }
++
++            ClippingRectangle {
++                anchors.fill: parent
++                radius: parent.radius
++                visible: root.hasImage
++                color: "transparent"
++
++                Image {
++                    anchors.fill: parent
++                    source: root.hasImage ? root.modelData.icon : ""
++                    sourceSize: Qt.size(128, 128)
++                    fillMode: Image.PreserveAspectCrop
++                    asynchronous: true
++                    opacity: status === Image.Ready ? 1 : 0
++
++                    Behavior on opacity {
++                        Anim {
++                            type: Anim.DefaultEffects
++                        }
++                    }
++                }
++            }
+         }
+ 
+         ColumnLayout {
+--- a/services/Players.qml
++++ b/services/Players.qml
+@@ -61,22 +61,30 @@
+             return;
+ 
+         lastNowPlayingKey = key;
+-        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), "music_note");
++        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), getArtUrl(player) || "music_note");
+     }
+ 
+     onActiveChanged: lastNowPlayingKey = ""
+ 
++    // Lets the cover update too, which can happen just after the title
++    Timer {
++        id: nowPlayingDelay
++
++        interval: 300
++        onTriggered: root.maybeToastNowPlaying()
++    }
++
+     Connections {
+         function onPostTrackChanged(): void {
+-            root.maybeToastNowPlaying();
++            nowPlayingDelay.restart();
+         }
+ 
+         function onTrackTitleChanged(): void {
+-            root.maybeToastNowPlaying();
++            nowPlayingDelay.restart();
+         }
+ 
+         function onTrackArtistChanged(): void {
+-            root.maybeToastNowPlaying();
++            nowPlayingDelay.restart();
+         }
+ 
+         target: root.active

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Watches gamepads: swallows the Home button (sent to game-key), forwards
-# everything else through a virtual copy, and sends notifications for
-# connect, disconnect and low battery.
+# everything else through a virtual copy, shows Caelestia toasts for connect
+# and disconnect, and sends a notification for low battery.
 import os
 import subprocess
 import threading
@@ -25,6 +25,24 @@ low_alerted = set()         # power supplies already alerted
 
 def notify(title, body="", urgency="normal"):
     subprocess.Popen(["notify-send", "-a", "Controller", "-u", urgency, title, body])
+
+
+def toast(title, body):
+    """Show a Caelestia toast, or a normal notification if that fails."""
+    try:
+        # It exits with 0 even on errors, but only prints something if it failed
+        result = subprocess.run(["caelestia", "shell", "ipc", "toaster", "info", title, body, "sports_esports"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5)
+        shown = result.returncode == 0 and not result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        shown = False
+    if not shown:
+        notify(title, body)
+
+
+def announce(title, body):
+    # In the background, so the controller's input isn't held up
+    threading.Thread(target=toast, args=(title, body), daemon=True).start()
 
 
 def announce_ok():
@@ -66,7 +84,7 @@ def watch(path):
             ours.add(ui.device.path)
 
         if announce_ok():
-            notify("Controller connected", dev.name)
+            announce("Controller connected", dev.name)
 
         for ev in dev.read_loop():
             if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
@@ -85,7 +103,7 @@ def watch(path):
             ui.close()
         if grabbed:
             if announce_ok():
-                notify("Controller disconnected", dev.name)
+                announce("Controller disconnected", dev.name)
             try:
                 dev.ungrab()
             except OSError:

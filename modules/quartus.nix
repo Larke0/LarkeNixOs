@@ -5,17 +5,17 @@ let
     libpng12
     freetype
     fontconfig
-    xorg.libXrender
-    xorg.libXi
-    xorg.libXtst
-    xorg.libXext
-    xorg.libX11
-    xorg.libSM
-    xorg.libICE
-    xorg.libXScrnSaver
+    libxrender
+    libxi
+    libxtst
+    libxext
+    libx11
+    libsm
+    libice
+    libxscrnsaver
     alsa-lib
     libjpeg_original
-    unixODBC
+    unixodbc
     tbb
     #qt4
   ];

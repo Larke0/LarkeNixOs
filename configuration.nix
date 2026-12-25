@@ -524,12 +524,7 @@
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-ugly
-    (texlive.combine {
-      inherit (texlive)
-      scheme-medium
-      latexmk
-      ;
-     })
+    (texliveMedium.withPackages (ps: [ ps.latexmk ]))
 
     # Coding
     gh
