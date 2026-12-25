@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify, Zen and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -163,10 +163,73 @@ let
     '';
   };
 
+  # Zen's interface colours, loaded by caelestia-zen.nix. Private windows keep their own.
+  zenTheme = pkgs.writeShellApplication {
+    name = "caelestia-zen-theme";
+    runtimeInputs = with pkgs; [ coreutils jq ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      [ -e "$state/scheme.json" ] || exit 0
+      tmp=$(mktemp "$state/zen-colors.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      jq -er '.mode as $mode | .colours as $c
+        # "name+20" mixes 20% of the accent into that colour, then makes it more saturated
+        | def hex: "#\($c[.] // error("missing \(.)"))";
+          def colour: split("+") | if .[1] then "oklch(from color-mix(in oklab, \("primaryContainer" | hex) \(.[1])%, \(.[0] | hex)) l calc(c * 1.25) h)" else .[0] | hex end;
+          def vars: to_entries[] | "    \(.key): \(.value | colour) !important;";
+          "@-moz-document url-prefix(\"chrome://browser/content/browser.xhtml\") {",
+          "  :root:not([privatebrowsingmode]) {",
+          "    --toolbar-color-scheme: \($mode) !important;",
+          "    color-scheme: \($mode) !important;",
+          ({ "--zen-primary-color": "primary",
+             "--zen-branding-bg": "surface+20",
+             "--zen-themed-toolbar-bg-transparent": "surface+20",
+             "--zen-compact-mode-toolbar-background": "surface+20",
+             "--zen-compact-mode-toolbar-acrylic-background": "surface+20",
+             "--zen-urlbar-background": "surfaceContainer+28",
+             "--zen-dialog-background": "surfaceContainer+28",
+             "--arrowpanel-background": "surfaceContainer+28",
+             "--arrowpanel-color": "onSurface",
+             "--toolbox-textcolor": "onSurface",
+             "--toolbar-text-color": "onSurface" } | vars),
+          "  }",
+          "  :root:not([privatebrowsingmode]) :is(#urlbar, #urlbar *) {",
+          "    color-scheme: \($mode) !important;",
+          ({ "--zen-urlbar-background-base": "surfaceContainer+28",
+             "--toolbar-field-color": "onSurface",
+             "--toolbar-field-focus-color": "onSurface",
+             "--zen-selected-bg": "primaryContainer",
+             "--zen-selected-color": "onPrimaryContainer",
+             "--zen-urlbar-background-transparent": "surfaceContainer+28" } | vars),
+          "  }",
+          "  :root:not([privatebrowsingmode]) #urlbar {",
+          ({ "color": "onSurface" } | vars),
+          "  }",
+          "  :root:not([privatebrowsingmode]) .urlbarView-row[selected] * {",
+          ({ "color": "onPrimaryContainer" } | vars),
+          "  }",
+          "  :root:not([privatebrowsingmode]) .tabbrowser-tab[visuallyselected] {",
+          ({ "--tab-background-color-selected": "primaryContainer",
+             "--tab-selected-bgcolor": "primaryContainer",
+             "--toolbox-textcolor": "onPrimaryContainer",
+             "color": "onPrimaryContainer" } | vars),
+          "  }",
+          "  :root:not([privatebrowsingmode]) .zen-browser-generic-background {",
+          ({ "--zen-main-browser-background": "surface+20",
+             "--zen-main-browser-background-old": "surface+20",
+             "--zen-main-browser-background-toolbar": "surface+20",
+             "--zen-main-browser-background-toolbar-old": "surface+20" } | vars),
+          "  }",
+          "}"' "$state/scheme.json" > "$tmp"
+      mv "$tmp" "$state/zen-colors.css"
+    '';
+  };
+
   postHook = pkgs.writeShellScript "caelestia-post-hook" ''
     ${kittyTheme}/bin/caelestia-kitty-theme || true
     ${rofiTheme}/bin/caelestia-rofi-theme || true
     ${spotifyTheme}/bin/caelestia-spotify-theme || true
+    ${zenTheme}/bin/caelestia-zen-theme || true
     ${tintFolders}/bin/caelestia-tint-folders
   '';
 in

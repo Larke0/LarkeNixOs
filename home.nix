@@ -335,6 +335,7 @@ in
       ./modules/caelestia-theming.nix
       ./modules/caelestia-host.nix
       ./modules/caelestia-spicetify.nix
+      ./modules/caelestia-zen.nix
       ./home/gaming.nix
   ];
 
