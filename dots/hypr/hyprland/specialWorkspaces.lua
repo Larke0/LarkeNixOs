@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/specialWorkspaces.lua
+-- /etc/nixos/dots/hypr/hyprland/specialWorkspaces.lua
 -- Special Workspace Assignment and Auto-Spawning Hooks
 
 local special_workspaces = {

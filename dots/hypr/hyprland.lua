@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland.lua
+-- /etc/nixos/dots/hypr/hyprland.lua
 
 -- 0. Source Per-Host Profile FIRST to register your monitor variables
 require("custom/hyprland")

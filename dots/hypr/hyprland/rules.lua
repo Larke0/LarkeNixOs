@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/rules.lua
+-- /etc/nixos/dots/hypr/hyprland/rules.lua
 
 -- Base Safety Rules
 hl.window_rule({

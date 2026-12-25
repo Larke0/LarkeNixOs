@@ -19,11 +19,6 @@
 			inputs.nixpkgs.follows = "nixpkgs";
 		};
 
-		larke-shell = {
-			url = "github:Larke0/Larke-shell";
-			flake = false;
-		};
-
     zen-browser = {
         url = "github:0xc000022070/zen-browser-flake";
         inputs.nixpkgs.follows = "nixpkgs";

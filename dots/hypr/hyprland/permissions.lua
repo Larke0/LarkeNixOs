@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/permissions.lua
+-- /etc/nixos/dots/hypr/hyprland/permissions.lua
 -- Global Window Mitigations, Drag Corrections & Security Matrix
 
 -- -----------------------------------------------------------------------------

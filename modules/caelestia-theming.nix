@@ -1,5 +1,5 @@
-# Home Manager module: tints the Papirus folder icons with Caelestia's accent
-# colour and keeps the colour scheme tied to the wallpaper.
+# Home Manager module: applies Caelestia's colours to kitty, starship, rofi and the
+# Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
 let
@@ -82,11 +82,74 @@ let
       fi
     '';
   };
+  # Kitty's palette. Starship takes its colours from slots 232-255.
+  kittyTheme = pkgs.writeShellApplication {
+    name = "caelestia-kitty-theme";
+    runtimeInputs = with pkgs; [ coreutils jq procps ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      [ -e "$state/scheme.json" ] || exit 0
+      tmp=$(mktemp "$state/kitty-theme.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      jq -er '.colours as $c
+        | { foreground: "onSurface", background: "surface", cursor: "secondary",
+            selection_background: "secondaryContainer", selection_foreground: "onSecondaryContainer",
+            color16: "primary", color17: "secondary", color18: "tertiary",
+            color232: "onPrimary", color233: "onPrimaryContainer",
+            color234: "onSecondary", color235: "onSecondaryContainer",
+            color236: "onTertiary", color237: "onTertiaryContainer",
+            color238: "onError", color239: "onErrorContainer",
+            color244: "outline", color245: "outlineVariant",
+            color248: "errorContainer", color249: "error",
+            color250: "tertiaryContainer", color251: "tertiary",
+            color252: "secondaryContainer", color253: "secondary",
+            color254: "primaryContainer", color255: "primary" }
+          + ([range(16) | { "color\(.)": "term\(.)" }] | add)
+        | to_entries[] | "\(.key) #\($c[.value] // error("missing \(.value)"))"' \
+        "$state/scheme.json" > "$tmp"
+      mv "$tmp" "$state/kitty-theme.conf"
+      # Tell open kitty windows to reload. One that is still starting would be killed
+      # by the signal, so skip any that do not handle SIGUSR1 (bit 0x200) yet; those
+      # read the new file anyway.
+      for pid in $(pgrep -u "$(id -u)" -x 'kitty|\.kitty-wrapped' || true); do
+        while read -r field mask; do
+          case $field in
+            SigBlk:|SigCgt:)
+              if (( 16#$mask & 0x200 )); then kill -USR1 "$pid" 2>/dev/null || true; break; fi ;;
+          esac
+        done 2>/dev/null < "/proc/$pid/status" || true
+      done
+    '';
+  };
+
+  rofiTheme = pkgs.writeShellApplication {
+    name = "caelestia-rofi-theme";
+    runtimeInputs = with pkgs; [ coreutils jq ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      [ -e "$state/scheme.json" ] || exit 0
+      tmp=$(mktemp "$state/rofi-colors.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      jq -er '.colours as $c
+        | { bg0: "surface", bg1: "surfaceContainerHigh", bg2: "secondaryContainer", bg3: "primary",
+            fg0: "onSurface", fg1: "onSurface", fg2: "onSurfaceVariant", fg3: "outline" }
+        | to_entries
+        | "* {", (.[] | "    \(.key): #\($c[.value] // error("missing \(.value)"));"), "}"' \
+        "$state/scheme.json" > "$tmp"
+      mv "$tmp" "$state/rofi-colors.rasi"
+    '';
+  };
+
+  postHook = pkgs.writeShellScript "caelestia-post-hook" ''
+    ${kittyTheme}/bin/caelestia-kitty-theme || true
+    ${rofiTheme}/bin/caelestia-rofi-theme || true
+    ${tintFolders}/bin/caelestia-tint-folders
+  '';
 in
 {
   # programs.caelestia.cli.settings writes cli.json, but this Caelestia reads config.json
   xdg.configFile."caelestia/config.json".text = builtins.toJSON {
-    theme.postHook = "${tintFolders}/bin/caelestia-tint-folders";
+    theme.postHook = "${postHook}";
   };
 
   # "dynamic" generates the colours from the current wallpaper. A scheme picked by
@@ -99,6 +162,6 @@ in
   '';
 
   home.activation.caelestiaFolders = lib.hm.dag.entryAfter [ "caelestiaDynamicScheme" ] ''
-    run ${tintFolders}/bin/caelestia-tint-folders || echo "could not tint the folder icons" >&2
+    run ${postHook} || echo "could not apply the Caelestia theme hook" >&2
   '';
 }

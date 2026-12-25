@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/execs.lua
+-- /etc/nixos/dots/hypr/hyprland/execs.lua
 
 hl.on("hyprland.start", function()
 	-- Security & Authentication

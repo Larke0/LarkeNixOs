@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/env.lua
+-- /etc/nixos/dots/hypr/hyprland/env.lua
 
 hl.env("QT_QPA_PLATFORMTHEME", "qtengine")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")

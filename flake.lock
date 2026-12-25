@@ -289,22 +289,6 @@
         "type": "path"
       }
     },
-    "larke-shell": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797628812,
-        "narHash": "sha256-v8df+RRfxbbj6hltob3xaBGGvMd3JOKCWoWQ3ALP0Ho=",
-        "owner": "Larke0",
-        "repo": "Larke-shell",
-        "rev": "b42c3bf563c8c745eef1e314cadffef671c1b396",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Larke0",
-        "repo": "Larke-shell",
-        "type": "github"
-      }
-    },
     "m3colours": {
       "flake": false,
       "locked": {
@@ -544,7 +528,6 @@
         "helium": "helium",
         "home-manager": "home-manager_2",
         "hydra-launcher": "hydra-launcher",
-        "larke-shell": "larke-shell",
         "nix-flatpak": "nix-flatpak",
         "nixcord": "nixcord",
         "nixpkgs": "nixpkgs_5",

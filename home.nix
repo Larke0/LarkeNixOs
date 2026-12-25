@@ -53,15 +53,9 @@ let
   ];
 
   # Short helper alias for generating out-of-store symbolic links.
-  # This tells Home Manager to link directly to your local repository rather than 
+  # Links straight to a path on disk instead of
   # copying files into the immutable, read-only Nix store (/nix/store).
-  # Crucial for live-editing dotfiles without needing a full system rebuild.
   link = config.lib.file.mkOutOfStoreSymlink;
-
-  # Absolute path to your tracked dotfiles git repository.
-  repo = "${config.home.homeDirectory}/Larke-shell";
-
-
 
   # Renames extensionless Caelestia screenshots to .png when they're PNG images
   screenshotExt = pkgs.writeShellApplication {
@@ -164,14 +158,8 @@ in
       # Rebuild and apply the entire system configuration profile from your local flake setup
       rebuild = "sudo nixos-rebuild switch --flake /etc/nixos#(hostname) --fallback";
       
-      # Execute custom theme-compliant wallpaper daemon script
-      set-wallpaper = "~/.config/quickshell/scripts/set-wallpaper.sh";
       
-      # Hard reset local repo with GitHub's main branch, fix shebangs to match Nix runtime path standards, and make runnable
-      sync-dots = "cd ~/Larke-shell && ${pkgs.git}/bin/git fetch --all && ${pkgs.git}/bin/git reset --hard origin/main && find ~/Larke-shell -name '*.sh' -exec sed -i 's|#!/bin/bash|#!/usr/bin/env bash|g' {} \\; && find ~/Larke-shell -name '*.sh' -exec chmod +x {} \\;";
       
-      # Stages all untracked file changes inside dotfiles directory, commits, and pushes them safely to GitHub
-      push-dots = "cd ~/Larke-shell && git add -A && git commit -m 'update dots' && git push";
       
       zen-browser = "zen-twilight";
       zen = "zen-twilight";
@@ -190,17 +178,21 @@ in
   # Old/dead entries are tracked, safely deleted, and handled automatically.
   xdg.configFile = {
     # Full Desktop/Terminal Environments Managed Directly
-    "quickshell".source = link "${repo}/.config/quickshell";
-    "nvim".source       = link "${repo}/.config/nvim";
-    "matugen".source    = link "${repo}/.config/matugen";
-    "kitty".source      = link "${repo}/.config/kitty";
-    "fastfetch".source  = link "${repo}/.config/fastfetch";
-    "rofi".source       = link "${repo}/.config/rofi";
-    "qt6ct".source      = link "${repo}/.config/qt6ct";
-    "Kvantum".source    = link "${repo}/.config/Kvantum";
+    # Linked file by file, so Neovim can write its lockfiles next to them
+    "nvim" = {
+      source = lib.cleanSourceWith {
+        src = ./dots/nvim;
+        filter = path: _: !(builtins.elem (baseNameOf path) [ "lazy-lock.json" "lazyvim.json" ]);
+      };
+      recursive = true;
+    };
+    "kitty".source      = ./dots/kitty;
+    "fastfetch".source  = ./dots/fastfetch;
+    "rofi".source       = ./dots/rofi;
     # KDE apps read part of their palette from kdeglobals; without it they mix in light Breeze
     "kdeglobals".source = link "${config.home.homeDirectory}/.config/qtengine/caelestia.colors";
-    "btop".source       = link "${repo}/.config/btop";
+    # Only the config: Caelestia writes its theme to ~/.config/btop/themes
+    "btop/btop.conf".source = ./dots/btop/btop.conf;
 
     # Hyprland Window Manager Architecture Modules
     "hypr/hyprland".source      = ./dots/hypr/hyprland;
@@ -208,17 +200,17 @@ in
     "hypr/hyprland.lua".source  = ./dots/hypr/hyprland.lua;
 
     # Hyprland Root Core Configuration Files (Swapped to Lua)
-    "hypr/hypridle.conf".source = link "${repo}/.config/hypr/hypridle.conf";
-    "hypr/hyprlock.conf".source = link "${repo}/.config/hypr/hyprlock.conf";
-    "hypr/xdph.conf".source     = link "${repo}/.config/hypr/xdph.conf";
+    "hypr/hypridle.conf".source = ./dots/hypr/hypridle.conf;
+    "hypr/hyprlock.conf".source = ./dots/hypr/hyprlock.conf;
+    "hypr/xdph.conf".source     = ./dots/hypr/xdph.conf;
     "hypr/custom/hyprland.lua.example".source = ./dots/hypr/custom/hyprland.lua.example;
 
     # Desktop Toolkits Style Standard Overrides (GTK Theme Settings)
-    "gtk-3.0/settings.ini".source = link "${repo}/.config/gtk-3.0/settings.ini";
-    "gtk-4.0/settings.ini".source = link "${repo}/.config/gtk-4.0/settings.ini";
+    "gtk-3.0/settings.ini".source = ./dots/gtk-3.0/settings.ini;
+    "gtk-4.0/settings.ini".source = ./dots/gtk-4.0/settings.ini;
     
     # Starship Shell Prompt Configuration
-    "starship.toml".source = link "${repo}/.config/starship.toml";
+    "starship.toml".source = ./dots/starship.toml;
   };
 
   # ---------------------------------------------------------------------------
@@ -242,24 +234,25 @@ in
   # Runs after the configuration state has been calculated and written (`writeBoundary`).
   # This hook handles items that *must* execute directly on the actual file system, 
   # such as cloning networks or preparing placeholder tracking logs.
-  home.activation.cloneDotfiles = config.lib.dag.entryAfter [ "writeBoundary" ] ''
-    # Bootstrapping: Clone your dotfiles repository if a clean install is detected
-    if [ ! -d "$HOME/Larke-shell" ]; then
-      ${pkgs.git}/bin/git clone https://github.com/Larke0/Larke-shell "$HOME/Larke-shell"
-    else
-      # Pull fresh files to verify configuration sync matches upstream master repository
-      cd "$HOME/Larke-shell" && ${pkgs.git}/bin/git fetch --all && ${pkgs.git}/bin/git reset --hard origin/main || echo "GIT PULL FAILED" 
-    fi
-    
-    # Fix absolute execution schemas for portability across NixOS shell environments
-    find "$HOME/Larke-shell/" -name "*.sh" -exec sed -i 's|#!/bin/bash|#!/usr/bin/env bash|g' {} \;
-    find "$HOME/Larke-shell/" -name "*.sh" -exec chmod +x {} \; 
-    
-    # Ensure localized system configuration directories and dynamically managed theme files 
-    # exist so Hyprland components can write to them immediately upon initialization
-    mkdir -p "$HOME/.config/hypr/hyprland"
-    mkdir -p "$HOME/.config/hypr/custom"
-    touch "$HOME/.config/hypr/custom/hyprland.lua"
+  # These used to be symlinks to ~/Larke-shell. Home Manager would write through a
+  # leftover link instead of replacing it, so drop it first.
+  home.activation.dropOldDotLinks = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+    for dir in nvim btop; do
+      if [ -L "$HOME/.config/$dir" ]; then
+        run rm "$HOME/.config/$dir"
+      fi
+    done
+  '';
+
+  # Files that have to stay writable, so they are created once instead of linked
+  home.activation.writableDots = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    for file in lazy-lock.json lazyvim.json; do
+      if [ ! -e "$HOME/.config/nvim/$file" ]; then
+        run install -Dm644 ${./dots/nvim}/"$file" "$HOME/.config/nvim/$file"
+      fi
+    done
+    run mkdir -p "$HOME/.config/btop/themes" "$HOME/.config/hypr/custom"
+    run touch "$HOME/.config/hypr/custom/hyprland.lua"
   '';
 
   # ---------------------------------------------------------------------------

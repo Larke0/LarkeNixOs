@@ -1,4 +1,4 @@
--- ~/Larke-shell/.config/hypr/hyprland/general.lua
+-- /etc/nixos/dots/hypr/hyprland/general.lua
 
 hl.config({
 	input = {
