@@ -61,7 +61,7 @@ def watch(path):
         # Create the copy and record its path under the same lock, so the
         # scanner can't pick it up before it's marked as ours
         with lock:
-            ui = UInput.from_device(dev, name=dev.name,
+            ui = UInput.from_device(dev, name="Microsoft X-Box 360 pad", vendor=0x045E, product=0x028E, version=0x0110,
                                     filtered_types=(ecodes.EV_SYN, ecodes.EV_FF))
             ours.add(ui.device.path)
 

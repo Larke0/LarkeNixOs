@@ -2,9 +2,7 @@
 
 hl.on("hyprland.start", function()
 	-- Security & Authentication
-	--hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
-	--hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
-	--hl.exec_cmd("sleep 0.5 && hyprlock")
+	hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
 
 	-- Background Utilities
 	--hl.exec_cmd("hypridle")

@@ -16,5 +16,10 @@ in
   options.caelestiaHost = {
     statusIcons = entries "Bar status icons added after the shared ones.";
     idleTimeouts = entries "Idle timeouts added after the shared ones.";
+    sleepAction = lib.mkOption {
+      type = lib.types.str;
+      default = "suspendThenHibernate";
+      description = "How the machine sleeps when idle.";
+    };
   };
 }

@@ -86,6 +86,13 @@
   # Nvidia power management (turn off GPU when not in use)
   hardware.nvidia.powerManagement.finegrained = true;
 
+  # NVIDIA's suspend script also switches to another virtual console, which can
+  # leave Hyprland's picture frozen after resume. The screen is wired to the
+  # Intel GPU, so only tell the driver to suspend. Resume needs no change: it
+  # only switches back if the suspend script switched away.
+  systemd.services.nvidia-suspend.serviceConfig.ExecStart = lib.mkForce
+    "${pkgs.runtimeShell} -c 'echo suspend > /proc/driver/nvidia/suspend'";
+
   # Do not retry the phone webcam forever in the background. When needed:
   #   systemctl --user start phone-webcam
   systemd.user.services.phone-webcam.wantedBy = lib.mkForce [ ];

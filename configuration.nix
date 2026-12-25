@@ -305,7 +305,8 @@
       proton-ge-bin
     ];
 
-    package = pkgs.steam.override {
+    # Steam with Millennium, which loads the plugins set in home.nix
+    package = pkgs.steamWithMillennium.override {
       extraPkgs = pkgs: [ pkgs.directx-shader-compiler ];
       extraBwrapArgs = [ "--unsetenv TZDIR" ];
       extraEnv = {

@@ -28,6 +28,11 @@
       url = "github:Gerg-L/spicetify-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Steam notification plugin, and the Home Manager module that installs it
+    nixos-millennium = {
+      url = "github:re1n0/nixos-millennium/release";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     chaotic = {
       url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
     };
