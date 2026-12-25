@@ -16,6 +16,7 @@
     powerManagement.enable = true;
     open = false;
     nvidiaSettings = true;
+    dynamicBoost.enable = true;  # Gives the GPU power the CPU is not using (when plugged in)
     package = config.boot.kernelPackages.nvidiaPackages.stable;
     prime = {
       offload = {
