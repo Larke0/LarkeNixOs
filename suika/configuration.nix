@@ -1,6 +1,8 @@
 { config, lib, pkgs, pkgs-unstable, inputs, ... }:
 
 {
+  imports = [ ./unplug-dim.nix ];
+
   networking.hostName = "suika";
 
 

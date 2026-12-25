@@ -434,7 +434,7 @@ in
   programs.caelestia = {
     enable = true;
 
-    # Remove the unfinished "Updates" page from the settings window
+    # Remove the unfinished "Updates" page and the power profile buttons
     package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
@@ -442,6 +442,14 @@ in
           sed -i '/\/\/ System$/,/^        },/d' modules/nexus/$f.qml
         done
         ! grep -q '"Updates"' modules/nexus/PageRegistry.qml
+
+        # Remove the power profile buttons from the battery popout: TLP switches
+        # by itself. They are the last thing in the file.
+        battery=modules/bar/popouts/Battery.qml
+        start=$(grep -n '^        id: profiles$' $battery | cut -d: -f1)
+        sed -i "$((start - 2)),\$d" $battery
+        echo "}" >> $battery
+        ! grep -q 'profiles\.' $battery
       '';
     });
 
