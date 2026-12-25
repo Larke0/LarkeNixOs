@@ -421,7 +421,6 @@
     grim
     slurp
     grimblast
-    nautilus
     xdg-desktop-portal-hyprland
     xdg-desktop-portal-gtk
     pwvucontrol
