@@ -58,6 +58,10 @@
       CPU_HWP_DYN_BOOST_ON_BAT = 0;
       CPU_HWP_DYN_BOOST_ON_AC = 1;
 
+      # The limit can stay at the base clock (3.1 GHz) after boot, so ask for full turbo
+      CPU_SCALING_MIN_FREQ_ON_AC = 400000;
+      CPU_SCALING_MAX_FREQ_ON_AC = 4400000;
+
       CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
       CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
 
@@ -83,6 +87,10 @@
     };
   };
 
+
+  # Final Fantasy alone fills NVIDIA's default 1 GB shader cache, and what doesn't
+  # fit is compiled again every time the game starts
+  environment.sessionVariables.__GL_SHADER_DISK_CACHE_SIZE = "8589934592"; # 8 GB
 
   # Nvidia power management (turn off GPU when not in use)
   hardware.nvidia.powerManagement.finegrained = true;

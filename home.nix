@@ -314,6 +314,12 @@ in
     packages = [
         "io.github.kolunmi.Bazaar" # System Flatpak app injection hook
     ];
+
+    # Sandboxed apps can't see ~/.config, so let them read Caelestia's colours
+    overrides.global.Context.filesystems = [
+      "xdg-config/gtk-3.0:ro"
+      "xdg-config/gtk-4.0:ro"
+    ];
   };
 
   # ---------------------------------------------------------------------------
