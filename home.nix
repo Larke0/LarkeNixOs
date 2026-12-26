@@ -200,6 +200,10 @@ in
     
     # Starship Shell Prompt Configuration
     "starship.toml".source = ./dots/starship.toml;
+
+    # Game overlay, hidden until you press Insert. Written by caelestia-theming.nix
+    # from dots/MangoHud/MangoHud.conf
+    "MangoHud/MangoHud.conf".source = link "${config.xdg.stateHome}/caelestia/mangohud.conf";
   };
 
   # ---------------------------------------------------------------------------
@@ -431,11 +435,12 @@ in
   programs.caelestia = {
     enable = true;
 
-    # Make toasts see-through like notifications, show the cover in the "Now
+    # Start games from the launcher with MangoHud, make toasts see-through like
+    # notifications, show the cover in the "Now
     # playing" one, and remove the unfinished
     # "Updates" page and the power profile buttons
     package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./modules/caelestia-toasts.patch ];
+      patches = (old.patches or [ ]) ++ [ ./modules/caelestia-toasts.patch ./modules/caelestia-mangohud.patch ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
           grep -q '// System$' modules/nexus/$f.qml

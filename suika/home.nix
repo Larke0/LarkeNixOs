@@ -8,6 +8,9 @@
 
     statusIcons = [ { id = "battery"; enabled = true; } ];
 
+    # Only show the NVIDIA GPU in the game overlay, not the Intel one
+    mangohudGpu = "0000:01:00.0";
+
     # Suspend after 15 minutes on battery. When plugged in, only the shared
     # 75-minute timeout applies.
     idleTimeouts = [

@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify, Zen, Steam and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify, Zen, Steam, MangoHud and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -262,12 +262,39 @@ let
     '';
   };
 
+  # MangoHud's settings: the layout from dots/MangoHud plus these colours. Open games
+  # pick up the new file by themselves.
+  mangohudTheme = pkgs.writeShellApplication {
+    name = "caelestia-mangohud-theme";
+    runtimeInputs = with pkgs; [ coreutils diffutils jq ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      [ -e "$state/scheme.json" ] || exit 0
+      tmp=$(mktemp "$state/mangohud.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      {
+        cat ${../dots/MangoHud/MangoHud.conf}
+        echo
+        echo "font_file=${pkgs.rubik}/share/fonts/truetype/Rubik-Medium.ttf"
+        ${lib.optionalString (config.caelestiaHost.mangohudGpu != null)
+          ''echo "pci_dev=${config.caelestiaHost.mangohudGpu}"''}
+        jq -er '.colours as $c
+          | { background_color: "surface", text_color: "onSurface",
+              engine_color: "primary", gpu_color: "tertiary", cpu_color: "secondary", ram_color: "primary" }
+          | to_entries[] | "\(.key)=\($c[.value] // error("missing \(.value)"))"' "$state/scheme.json"
+      } > "$tmp"
+      # Open games go back to these settings when the file changes, so leave it if it's the same
+      cmp -s "$tmp" "$state/mangohud.conf" || mv "$tmp" "$state/mangohud.conf"
+    '';
+  };
+
   postHook = pkgs.writeShellScript "caelestia-post-hook" ''
     ${kittyTheme}/bin/caelestia-kitty-theme || true
     ${rofiTheme}/bin/caelestia-rofi-theme || true
     ${spotifyTheme}/bin/caelestia-spotify-theme || true
     ${zenTheme}/bin/caelestia-zen-theme || true
     ${steamTheme}/bin/caelestia-steam-theme || true
+    ${mangohudTheme}/bin/caelestia-mangohud-theme || true
     ${tintFolders}/bin/caelestia-tint-folders
   '';
 in

@@ -16,6 +16,12 @@ in
   options.caelestiaHost = {
     statusIcons = entries "Bar status icons added after the shared ones.";
     idleTimeouts = entries "Idle timeouts added after the shared ones.";
+    mangohudGpu = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "0000:01:00.0";
+      description = "PCI address of the only GPU MangoHud shows. All of them if null.";
+    };
     sleepAction = lib.mkOption {
       type = lib.types.str;
       default = "suspendThenHibernate";

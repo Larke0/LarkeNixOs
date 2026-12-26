@@ -49,7 +49,7 @@ fi
 hw=$(find_heroic)
 if [ -z "$hw" ]; then
   notify-send -t 2000 'Heroic' 'Starting Heroic...'
-  gio launch /run/current-system/sw/share/applications/com.heroicgameslauncher.hgl.desktop
+  MANGOHUD=1 gio launch /run/current-system/sw/share/applications/com.heroicgameslauncher.hgl.desktop
   for _ in $(seq 30); do
     sleep 0.5
     hw=$(find_heroic)

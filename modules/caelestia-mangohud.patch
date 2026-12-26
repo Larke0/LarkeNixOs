@@ -1,0 +1,17 @@
+--- a/modules/launcher/services/Apps.qml
++++ b/modules/launcher/services/Apps.qml
+@@ -16,6 +16,14 @@
+                 command: [...GlobalConfig.general.apps.terminal, `${Quickshell.shellDir}/assets/wrap_term_launch.sh`, ...entry.command],
+                 workingDirectory: entry.workingDirectory
+             });
++        else if (entry.categories.includes("Game"))
++            Quickshell.execDetached({
++                command: entry.command,
++                workingDirectory: entry.workingDirectory,
++                environment: {
++                    MANGOHUD: "1"
++                }
++            });
+         else
+             entry.execute();
+     }
