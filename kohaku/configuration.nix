@@ -100,13 +100,6 @@
   # OpenCL for the AMD GPU
   hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
 
-  # Desktop-only packages
-  environment.systemPackages = with pkgs; [
-    (pkgs-unstable.llama-cpp.override { vulkanSupport = true; })
-    wtype
-    amdgpu_top
-  ];
-
   systemd.user.services.llama-server = {
     description = "llama.cpp Vulkan inference server";
     after = [ "network.target" ];

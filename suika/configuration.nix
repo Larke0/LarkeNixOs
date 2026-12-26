@@ -149,12 +149,6 @@
     };
   };
 
-  environment.systemPackages = (with pkgs; [
-    powertop
-    sbctl
-  ]); 
-
-
   programs.quartus.enable = true;
 
   # Sign the regular kernels with this laptop's own key, so they still boot

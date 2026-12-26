@@ -1,8 +1,8 @@
 # Lets each machine's home.nix add entries to Caelestia's lists.
-# Caelestia's own settings can't combine lists from several files, so home.nix
-# appends these to the shared ones. Other settings can go straight in
-# <host>/home.nix as programs.caelestia.settings, with lib.mkForce if home.nix
-# already sets them.
+# Caelestia's own settings can't combine lists from several files, so
+# home/caelestia.nix appends these to the shared ones. Other settings can go straight in
+# <host>/home.nix as programs.caelestia.settings, with lib.mkForce if
+# home/caelestia.nix already sets them.
 { lib, ... }:
 
 let

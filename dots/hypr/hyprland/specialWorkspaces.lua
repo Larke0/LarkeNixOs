@@ -60,7 +60,7 @@ hl.on("workspace.created", function(ws)
 end)
 
 -- Open the preloaded ones in the background. WirePlumber starts 5 seconds after
--- login (configuration.nix), and the mixer needs it.
+-- login (system/audio.nix), and the mixer needs it.
 hl.on("hyprland.start", function()
 	hl.timer(function()
 		for workspace, app in pairs(by_workspace) do

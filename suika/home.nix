@@ -1,4 +1,4 @@
-# Laptop-only Home Manager settings. Shared ones are in ../home.nix.
+# Laptop-only Home Manager settings. Shared ones are in ../home.
 { config, ... }:
 
 {

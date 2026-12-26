@@ -1,0 +1,173 @@
+# Caelestia, the desktop shell. Its themes for other apps are in modules/caelestia-*.nix
+{ config, inputs, pkgs, ... }:
+
+{
+  programs.caelestia = {
+    enable = true;
+
+    # Start games from the launcher with MangoHud, make toasts see-through like
+    # notifications, show the cover in the "Now
+    # playing" one, and remove the unfinished
+    # "Updates" page and the power profile buttons
+    package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        ../modules/caelestia-toasts.patch
+        ../modules/caelestia-mangohud.patch
+        ../modules/caelestia-notifications.patch # System notifications as toasts
+      ];
+      postPatch = (old.postPatch or "") + ''
+        for f in PageRegistry PageCompRegistry; do
+          grep -q '// System$' modules/nexus/$f.qml
+          sed -i '/\/\/ System$/,/^        },/d' modules/nexus/$f.qml
+        done
+        ! grep -q '"Updates"' modules/nexus/PageRegistry.qml
+
+        # Remove the power profile buttons from the battery popout: TLP switches
+        # by itself. They are the last thing in the file.
+        battery=modules/bar/popouts/Battery.qml
+        start=$(grep -n '^        id: profiles$' $battery | cut -d: -f1)
+        sed -i "$((start - 2)),\$d" $battery
+        echo "}" >> $battery
+        ! grep -q 'profiles\.' $battery
+      '';
+    });
+
+    # Set to false if you start the shell from Hyprland instead of systemd
+    systemd.enable = true;
+
+    settings = {
+      appearance.transparency = {
+        base = 0.7;
+        enabled = true;
+        layers = 0.4;
+      };
+
+      paths.sessionGif = "";
+
+      background.wallpaperEnabled = true;
+
+      bar = {
+        activeWindow = {
+          compact = true;
+          inverted = true;
+          showOnHover = false;
+        };
+        clock.showDate = true;
+        dragThreshold = 0;
+        persistent = true;
+        popouts.statusIcons = true;
+        scrollActions.workspaces = true;
+        showOnHover = false;
+        statusIcons = [
+          { id = "lockStatus"; enabled = true; }
+          { id = "audio"; enabled = true; }
+          { id = "microphone"; enabled = false; }
+          { id = "kbLayout"; enabled = false; }
+          { id = "bluetooth"; enabled = true; }
+          { id = "network"; enabled = true; }
+        ] ++ config.caelestiaHost.statusIcons;
+        tray = {
+          background = false;
+          compact = false;
+          hiddenIcons = [ "gpu-screen-recorder-ui" ];
+          recolour = false;
+        };
+        workspaces.shown = 5;
+      };
+
+      dashboard = {
+        dragThreshold = 20;
+        enabled = true;
+        showOnHover = false;
+      };
+
+      general = {
+        showOverFullscreen = true;
+        apps = {
+          explorer = [ "nautilus" "--new-window" ];
+          terminal = [ "kitty" ];
+        };
+        idle = {
+          inhibitWhenAudio = true;
+          inhibitWhenCharging = false;
+          lockBeforeSleep = true;
+          timeouts = [
+            {
+              enabled = true;
+              idleAction = "lock";
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 1500;
+            }
+            {
+              enabled = true;
+              idleAction = "dpms off";
+              returnAction = "dpms on";
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 300;
+            }
+            {
+              enabled = true;
+              idleAction = [ config.caelestiaHost.sleepAction ];
+              inhibitWhenAudio = false;
+              inhibitWhenCharging = false;
+              respectInhibitors = true;
+              timeout = 4500;
+            }
+          ] ++ config.caelestiaHost.idleTimeouts;
+        };
+      };
+
+      launcher = {
+        dragThreshold = 20;
+        enabled = true;
+        hiddenApps = [
+          "amdgpu_top-tui"
+          "chrome-pjibgclleladliembfgfagdaldikeohf-Default"
+          "nvim-kitty"
+          "nvim"
+          "org.fcitx.fcitx5-migrator"
+        ];
+        showOnHover = false;
+      };
+
+      lock.hideNotifs = true;
+
+      services = {
+        maxVolume = 1.5;
+        sensorUnits = "Celsius";
+        weatherUnits = "Celsius";
+      };
+
+      sidebar = {
+        dragThreshold = 30;
+        enabled = true;
+        showOnHover = false;
+      };
+
+      utilities = {
+        enabled = false;
+        quickToggles = [
+          { id = "wifi"; enabled = true; }
+          { id = "bluetooth"; enabled = true; }
+          { id = "mic"; enabled = true; }
+          { id = "settings"; enabled = true; }
+          { id = "gameMode"; enabled = false; }
+          { id = "dnd"; enabled = true; }
+          { id = "vpn"; enabled = false; }
+        ];
+        toasts = {
+          capsLockChanged = false;
+          kbLayoutChanged = false;
+          fullscreen = "all"; # show toasts over fullscreen games too
+          nowPlaying = true;
+        };
+      };
+    };
+
+    cli.enable = true;
+  };
+}

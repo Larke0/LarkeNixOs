@@ -50,9 +50,9 @@
       specialArgs = { inherit inputs pkgs-unstable; };
       modules = [
         ./${hostname}/hardware-configuration.nix
-        ./configuration.nix
+        ./packages.nix
+        ./system
         ./${hostname}/configuration.nix
-        ./modules/conda.nix
         ./modules/quartus.nix
         ./modules/sddm-caelestia.nix
         inputs.hydra-launcher.nixosModules.hydra-launcher
@@ -62,7 +62,7 @@
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
-            users.larke.imports = [ ./home.nix ./${hostname}/home.nix ];
+            users.larke.imports = [ ./home ./${hostname}/home.nix ];
             backupFileExtension = "backup";
             extraSpecialArgs = { inherit inputs; };
             sharedModules = [

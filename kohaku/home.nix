@@ -1,4 +1,4 @@
-# Desktop-only Home Manager settings. Shared ones are in ../home.nix.
+# Desktop-only Home Manager settings. Shared ones are in ../home.
 { ... }:
 
 {
