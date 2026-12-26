@@ -289,7 +289,13 @@
   };
 
   services.flatpak.enable = true;
-  services.openssh.enable = true;
+  # SSH only through Tailscale, not from the local network
+  services.openssh = {
+    enable = true;
+    openFirewall = false;
+    settings.PermitRootLogin = "no";
+  };
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
 
   xdg.portal = {
     enable = true;
@@ -523,7 +529,7 @@
   nix.gc = {
       automatic = true;
       dates = "weekly";
-      options = "--delete-older-than 30d";
+      options = "--delete-older-than 14d";
   };
 
   nix.optimise = {
