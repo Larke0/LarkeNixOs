@@ -14,6 +14,7 @@
     ./default-apps.nix
     ./discord.nix
     ./dotfiles.nix
+    ./ffxiv.nix
     ./flatpak.nix
     ./rebuild.nix
     ./screenshots.nix
