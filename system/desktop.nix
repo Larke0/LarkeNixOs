@@ -22,6 +22,13 @@
     xwayland.enable = true;
   };
 
+  # The cursor for everything, including apps opened from Caelestia. Caelestia is
+  # started by systemd, so it doesn't get what's set in dots/hypr/hyprland/env.lua
+  environment.sessionVariables = {
+    XCURSOR_THEME = "Bibata-Modern-Classic";
+    XCURSOR_SIZE = "24";
+  };
+
   services.displayManager.sddm = {
     enable = true;
     wayland.enable = true;

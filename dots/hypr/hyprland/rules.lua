@@ -53,3 +53,15 @@ hl.window_rule({
 	size = { "monitor_w * 0.7", "monitor_h * 0.8" },
 	center = true,
 })
+
+-- Zen's other pop-ups, such as Google logins and Bitwarden.
+-- modules/caelestia-zen.nix gives them this name.
+hl.window_rule({
+	match = {
+		initial_title = "^(Zen Popup)$",
+		class = "^(zen-twilight)$",
+	},
+	float = true,
+	size = { "monitor_w * 0.4", "monitor_h * 0.75" },
+	center = true,
+})

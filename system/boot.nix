@@ -5,6 +5,8 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.consoleMode = "max";
   boot.loader.efi.canTouchEfiVariables = true;
+  # Hides the boot menu. To see it, hold Space while starting up, or run "bootmenu"
+  boot.loader.timeout = 0;
 
   boot.kernelPackages = pkgs.linuxPackages_cachyos;
 

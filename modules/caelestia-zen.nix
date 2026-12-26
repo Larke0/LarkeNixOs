@@ -4,6 +4,8 @@
 # startup script loads the stylesheet that Caelestia's post hook writes (see
 # caelestia-theming.nix) and watches it for changes. It also checks when a window
 # gets focus, in case the watcher is not running.
+#
+# The script also names pop-up windows, so Hyprland can recognise them.
 { config, pkgs, inputs, ... }:
 
 let
@@ -66,6 +68,22 @@ let
         win.addEventListener("activate", reload);
         watch().catch(e => Components.utils.reportError(e));
       }, "browser-delayed-startup-finished");
+    } catch (e) {
+      Components.utils.reportError(e);
+    }
+
+    // Pop-up windows, such as Google logins and Bitwarden, get their own name before
+    // they appear, so Hyprland can make them float (see dots/hypr/hyprland/rules.lua)
+    try {
+      Cc["@mozilla.org/observer-service;1"].getService(Ci.nsIObserverService).addObserver(win => {
+        win.addEventListener("DOMContentLoaded", () => {
+          const doc = win.document;
+          if (doc.documentURI !== "chrome://browser/content/browser.xhtml") return;
+          if (win.toolbar.visible || doc.documentElement.hasAttribute("zen-little-window")) return;
+          doc.querySelector("title")?.removeAttribute("data-l10n-id");
+          doc.title = "Zen Popup";
+        }, { once: true });
+      }, "domwindowopened");
     } catch (e) {
       Components.utils.reportError(e);
     }

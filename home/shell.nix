@@ -33,6 +33,9 @@
     
     # Custom functions that behave like scripts but compile natively in shell memory
     functions = {
+        # Restarts into the boot menu, to pick another kernel or an older version
+        bootmenu = "systemctl reboot --boot-loader-menu=0";
+
         # Quick inline terminal calculator using SageMath
         calc = "sage -c \"print($argv)\"";
 
