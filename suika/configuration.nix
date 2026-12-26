@@ -110,7 +110,7 @@
   zramSwap = {
     enable = true;
     algorithm = "zstd";
-    memoryPercent = 50;
+    memoryPercent = 100;
   };
 
   boot.kernel.sysctl = {
@@ -126,6 +126,7 @@
   };
 
   boot.kernelParams = [
+    "zswap.enabled=0" # zram already compresses swap, doing it twice wastes CPU and memory
     "i915.enable_psr=1"       # Intel panel self-refresh
     "i915.enable_fbc=1"       # framebuffer compression
     "iwlwifi.power_save=1"    # Intel wifi power save
