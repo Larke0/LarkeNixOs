@@ -6,13 +6,8 @@
 -- -----------------------------------------------------------------------------
 local terminal = "kitty"
 local fileManager = "nautilus --new-window"
---local menu = "rofi -show combi -modes combi -combi-modes 'drun,calc'"
 local menu = "caelestia shell ipc call drawers toggle launcher"
 local browser = "zen-twilight"
--- local toggle_scroll = "~/.config/hypr/scripts/toggle_scroll.sh"
-local monitor_empty_ws = "~/.config/hypr/scripts/monitor_empty_ws.sh"
-local monitor_ws = "~/.config/hypr/scripts/monitor_ws.sh"
-local close_special = "~/.config/hypr/scripts/close_special.sh"
 
 local function smart_maximize()
 	local win = hl.get_active_window()
@@ -88,14 +83,13 @@ hl.bind("SUPER + W", hl.dsp.exec_cmd(browser))
 hl.bind("SUPER + E", hl.dsp.exec_cmd(fileManager))
 hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty --class btop -e btop"))
---hl.bind("SUPER + L", hl.dsp.exec_cmd("hyprlock"))
 hl.bind("SUPER + L", hl.dsp.exec_cmd("caelestia shell ipc lock lock"))
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + Q", hl.dsp.exec_cmd("kill -9 $(hyprctl activewindow -j | jq .pid)"))
 
 -- Clipboard & Screenshots
-hl.bind("SUPER + V", hl.dsp.exec_cmd("cliphist list | rofi -dmenu | cliphist decode | wl-copy"))
-hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("caelestia screenshot -f -r"))
+hl.bind("SUPER + V", hl.dsp.exec_cmd("caelestia clipboard pick"))
+hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("caelestia screenshot region -e -c"))
 hl.bind("Print", hl.dsp.exec_cmd("caelestia screenshot"))
 
 -- Dynamic Application Menu (Triggers on left Super key release)
@@ -105,7 +99,6 @@ hl.bind("SUPER + SUPER_L", launch_menu, { release = true })
 hl.bind("SUPER_L", disable_scroll, { non_blocking = true, locked = true, transparent = true })
 hl.bind("SUPER + SUPER_L", enable_scroll, { release = true, non_blocking = true, locked = true, transparent = true })
 
---hl.bind("SUPER + G", hl.dsp.exec_cmd("gsr-ui-cli toggle-show"))
 -- Replay Controls
 hl.bind("SHIFT + ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli toggle-replay"))
 hl.bind("ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli replay-save"))
@@ -159,58 +152,23 @@ local special_workspaces = {
 for key, name in pairs(special_workspaces) do
 	hl.bind("SUPER + " .. key, hl.dsp.workspace.toggle_special(name))
 end
-
--- Minimize any open special workspace
-hl.bind("SUPER + A", hl.dsp.exec_cmd(close_special))
-
 -- -----------------------------------------------------------------------------
--- 4. Monitor Workspace Navigation & Mouse-Wheel Hooks
--- -----------------------------------------------------------------------------
-local wheel_nav = {
-	down = { val = "+1", key = "down" },
-	up = { val = "-1", key = "up" },
-}
-
-for dir, nav in pairs(wheel_nav) do
-	-- Mouse wheel binds
-	hl.bind("SUPER + SHIFT + mouse_" .. dir, hl.dsp.focus({ workspace = "m" .. nav.val }))
-	hl.bind("SUPER + mouse_" .. dir, hl.dsp.exec_cmd(monitor_ws .. " workspace " .. nav.val))
-	hl.bind("SUPER + ALT + mouse_" .. dir, hl.dsp.exec_cmd(monitor_ws .. " movetoworkspace " .. nav.val))
-	-- Keyboard equivalents
-	hl.bind("SUPER + CTRL + " .. nav.key, hl.dsp.exec_cmd(monitor_ws .. " workspace " .. nav.val))
-end
-
-hl.bind("SUPER + X", hl.dsp.exec_cmd(monitor_empty_ws))
-hl.bind("SUPER + ALT + X", hl.dsp.exec_cmd(monitor_empty_ws .. " move"))
-
--- -----------------------------------------------------------------------------
--- 5. Numeric Workspace Loops (1-10)
--- -----------------------------------------------------------------------------
-for i = 1, 10 do
-	-- Maps 10 to the '0' key for ergonomic standard layout
-	local key = (i == 10) and "0" or tostring(i)
-
-	hl.bind("SUPER + " .. key, hl.dsp.exec_cmd(monitor_ws .. " workspace " .. i))
-	hl.bind("SUPER + ALT + " .. key, hl.dsp.exec_cmd(monitor_ws .. " movetoworkspace " .. i))
-end
-
--- -----------------------------------------------------------------------------
--- 6. Audio Controls & System Hardware Keys
+-- 4. Audio Controls & System Hardware Keys
 -- -----------------------------------------------------------------------------
 local hardware_keys = {
 	{
 		key = "XF86AudioRaiseVolume",
-		cmd = "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ && touch /tmp/qs-vol-trigger",
+		cmd = "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+",
 		opts = { repeating = true },
 	},
 	{
 		key = "XF86AudioLowerVolume",
-		cmd = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- && touch /tmp/qs-vol-trigger",
+		cmd = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
 		opts = { repeating = true },
 	},
 	{
 		key = "XF86AudioMute",
-		cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle && touch /tmp/qs-vol-trigger",
+		cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
 		opts = {},
 	},
 	{

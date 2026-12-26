@@ -41,7 +41,6 @@ end
 -- 3. Dedicated Host Autostarts Hook Window Layer
 -- -----------------------------------------------------------------------------
 hl.on("hyprland.start", function()
-    -- local lock_wait = "~/.config/hypr/scripts/lock-wait.sh"
     -- hl.exec_cmd("sleep 8 && flatpak run com.discordapp.Discord --start-minimized")
 end)
 

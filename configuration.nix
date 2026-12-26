@@ -15,7 +15,6 @@
   boot.loader.systemd-boot.consoleMode = "max";
   boot.loader.efi.canTouchEfiVariables = true;
 
-  #boot.kernelPackages = pkgs.linuxPackages;
   boot.kernelPackages = pkgs.linuxPackages_cachyos;
 
   # Load v4l2loopback for virtual camera support
@@ -35,7 +34,6 @@
     themePackages = [ pkgs.nixos-bgrt-plymouth ];
   };
 
-
   boot.kernelParams = [
     "quiet"
     "splash"
@@ -44,7 +42,6 @@
     "udev.log_priority=3"
     "video=1920x1080@60"
     "usbcore.autosuspend=-1"
-    #"usbcore.old_scheme_first=1"
   ];
 
   boot.consoleLogLevel = 0;
@@ -62,9 +59,6 @@
       };
     };
   };
-
-
-
 
   ###################
   ### NETWORKING  ###
@@ -115,7 +109,6 @@
 
   programs.hyprland = {
     enable = true;
-    #package = pkgs-unstable.hyprland;
     xwayland.enable = true;
   };
 
@@ -132,9 +125,6 @@
   hardware.graphics = {
     enable = true;
     enable32Bit = true;
-    extraPackages = with pkgs; [
-        rocmPackages.clr.icd
-    ];
     extraPackages32 = [ pkgs.pkgsi686Linux.freetype ];
   };
 
@@ -206,23 +196,8 @@
 
   users.users.larke.autoSubUidGidRange = true;
 
-  security.pam.services.hyprlock = {
-    enableGnomeKeyring = true;
-  };
-
-  security.pam.services.caelestia = {
-    enableGnomeKeyring = true;
-  };
-  security.pam.services.caelestia-shell = {
-    enableGnomeKeyring = true;
-  };
-  security.pam.services.quickshell = {
-    enableGnomeKeyring = true;
-  };
   programs.fish.enable = true;
   users.users.larke.shell = pkgs.fish;
-
-
 
   systemd.user.services.polkit-gnome-authentication-agent-1 = {
     description = "polkit-gnome-authentication-agent-1";
@@ -259,13 +234,11 @@
     SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2dc8", MODE="0666", GROUP="users", TAG+="uaccess"
   '';
 
-
   systemd.tmpfiles.rules = [
     "L+ /bin/bash - - - - ${pkgs.bash}/bin/bash"
     "L+ /lib/ld-linux.so.2 - - - - ${pkgs.pkgsi686Linux.glibc}/lib/ld-linux.so.2"
     "L+ /lib/libfreetype.so.6 - - - - ${pkgs.pkgsi686Linux.freetype}/lib/libfreetype.so.6"
   ];
-
 
   programs.appimage = {
     enable = true;
@@ -284,7 +257,6 @@
   };
   
 
-
   nixpkgs.config.allowUnfree = true;
 
   environment.variables = {
@@ -293,7 +265,6 @@
     EDITOR = "nvim";
 
   };
-
 
   programs.steam = {
     enable = true;
@@ -320,7 +291,6 @@
   services.flatpak.enable = true;
   services.openssh.enable = true;
 
-
   xdg.portal = {
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
@@ -341,13 +311,6 @@
 
   programs.hydra-launcher.enable = true; 
 
-  # programs.spicetify = {
-  #   enable = true;
-  #   theme = inputs.spicetify-nix.legacyPackages.${pkgs.system}.themes.catppuccin;
-  #   colorScheme = "mocha";
-  #   spotifyPackage = pkgs.spotify;
-  # };
-
   services.earlyoom = {
     enable = true;
     freeMemThreshold = 5;    # Kill at 5% remaining RAM
@@ -362,12 +325,6 @@
   ###################
   ### GAMING      ###
   ###################
-
-
-  # Proton-GE support
-  environment.sessionVariables = {
-    STEAM_EXTRA_COMPAT_TOOLS_PATHS = "~/.steam/root/compatibilitytools.d";
-  };
 
   hardware.steam-hardware.enable = true;
 
@@ -388,7 +345,6 @@
     git
     ffmpeg
     kitty
-    (rofi.override { plugins = [ rofi-calc ]; })
     libnotify
     jq
     tpm2-tools
@@ -396,7 +352,6 @@
     adw-gtk3
     sage
     psmisc
-    amdgpu_top
     file
     distrobox
     firefox
@@ -404,24 +359,16 @@
     zenity
     unrar
     hicolor-icon-theme
-    joystickwake
 
     # Shell
     starship
 
     # Wayland / Desktop
-    quickshell
-    matugen
     gnome-keyring
-    polkit_gnome
     wl-clipboard
     cliphist
     playerctl
     brightnessctl
-    swappy
-    grim
-    slurp
-    grimblast
     xdg-desktop-portal-hyprland
     xdg-desktop-portal-gtk
     pwvucontrol
@@ -431,9 +378,6 @@
     papirus-icon-theme
     qtengine # Qt platform theme that Caelestia writes its colours for
     darkly   # Qt style used by the Caelestia qtengine config
-    qt6Packages.qt6ct
-    libsForQt5.qt5ct
-    kdePackages.qtstyleplugin-kvantum
 
     # Media
     haruna
@@ -459,7 +403,6 @@
     mangohud
     wineWow64Packages.staging
     winetricks
-    lutris
     gamemode
     protonup-qt
     xivlauncher
@@ -514,9 +457,6 @@
     proton-vpn
     wireguard-tools
     zathura
-    awww
-    hyprlock
-    hypridle
     ddcutil
     qpwgraph
     gst_all_1.gstreamer
@@ -580,7 +520,6 @@
     experimental-features = [ "nix-command" "flakes" ];
   };
 
-
   nix.gc = {
       automatic = true;
       dates = "weekly";
@@ -591,8 +530,6 @@
       automatic = true;
       dates = [ "weekly" ];
   };
-
-
 
   system.stateVersion = "26.05";
 }

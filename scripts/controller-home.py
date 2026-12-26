@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Watches gamepads: swallows the Home button (sent to game-key), forwards
-# everything else through a virtual copy, shows Caelestia toasts for connect
-# and disconnect, and sends a notification for low battery.
+# Watches gamepads: Home opens games or Heroic (hold it for the recorder), and
+# everything else is forwarded through a virtual copy. Also notifies about
+# connecting, disconnecting and low battery.
 import os
 import subprocess
 import threading
@@ -10,6 +10,7 @@ import time
 from evdev import InputDevice, UInput, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
+HOLD_SECONDS = 0.5          # holding Home this long opens the recorder instead
 LOW_BATTERY = 20            # alert at or below this percent
 RECOVER_ABOVE = 25          # re-arm the alert above this percent
 BATTERY_INTERVAL = 60       # seconds between battery checks
@@ -23,34 +24,22 @@ ours = set()                # event paths of virtual copies we created
 low_alerted = set()         # power supplies already alerted
 
 
-def notify(title, body="", urgency="normal"):
-    subprocess.Popen(["notify-send", "-a", "Controller", "-u", urgency, title, body])
-
-
-def toast(title, body):
-    """Show a Caelestia toast, or a normal notification if that fails."""
-    try:
-        # It exits with 0 even on errors, but only prints something if it failed
-        result = subprocess.run(["caelestia", "shell", "ipc", "toaster", "info", title, body, "sports_esports"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5)
-        shown = result.returncode == 0 and not result.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        shown = False
-    if not shown:
-        notify(title, body)
-
-
-def announce(title, body):
-    # In the background, so the controller's input isn't held up
-    threading.Thread(target=toast, args=(title, body), daemon=True).start()
+def notify(title, body, icon="sports_esports", urgency="normal"):
+    # Caelestia shows these as toasts (modules/caelestia-notifications.patch)
+    subprocess.Popen(["notify-send", "-a", "Controller", "-i", icon, "-u", urgency, title, body])
 
 
 def announce_ok():
     return time.monotonic() - started > STARTUP_QUIET
 
 
-def send(action):
-    subprocess.Popen(["game-key", action, "home"])
+def open_recorder():
+    subprocess.Popen(["gsr-ui-cli", "toggle-show"])
+
+
+def toggle_heroic():
+    # Defined in dots/hypr/hyprland/gameworkspace.lua
+    subprocess.Popen(["hyprctl", "eval", "toggle_heroic()"], stdout=subprocess.DEVNULL)
 
 
 def forget(path):
@@ -84,14 +73,17 @@ def watch(path):
             ours.add(ui.device.path)
 
         if announce_ok():
-            announce("Controller connected", dev.name)
+            notify("Controller connected", dev.name)
 
+        hold = None  # running while Home is held, until it opens the recorder
         for ev in dev.read_loop():
             if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
                 if ev.value == 1:
-                    send("press")
-                elif ev.value == 0:
-                    send("release")
+                    hold = threading.Timer(HOLD_SECONDS, open_recorder)
+                    hold.start()
+                elif ev.value == 0 and hold and hold.is_alive():
+                    hold.cancel()
+                    toggle_heroic()
                 continue  # swallow Home, don't forward it
             ui.write_event(ev)
     except OSError:
@@ -103,7 +95,7 @@ def watch(path):
             ui.close()
         if grabbed:
             if announce_ok():
-                announce("Controller disconnected", dev.name)
+                notify("Controller disconnected", dev.name)
             try:
                 dev.ungrab()
             except OSError:
@@ -140,7 +132,7 @@ def check_batteries():
         with lock:
             if level <= LOW_BATTERY and name not in low_alerted:
                 low_alerted.add(name)
-                notify("Low controller battery", f"{model}: {level}%", "critical")
+                notify("Low controller battery", f"{model}: {level}%", "battery_alert", "critical")
             elif level > RECOVER_ABOVE:
                 low_alerted.discard(name)
 

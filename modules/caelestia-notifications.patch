@@ -1,0 +1,38 @@
+--- a/services/Notifs.qml
++++ b/services/Notifs.qml
+@@ -19,6 +19,23 @@
+     readonly property alias list: store.notifs
+     readonly property alias groups: store.groups
+ 
++    // Shows notifications from these programs as toasts, unless they have buttons
++    readonly property list<string> toastApps: ["Hyprland", "Controller", "NixOS", "system-notify", "blueman"]
++
++    function showAsToast(notif: Notification): bool {
++        if (!toastApps.includes(notif.appName) || notif.actions.length > 0 || !shouldShowPopup())
++            return false;
++
++        const critical = notif.urgency === NotificationUrgency.Critical;
++        const warning = notif.appName === "system-notify"; // Programs killed because memory ran out
++        // Icons from my own scripts are Material names, others are theme icons
++        const name = (notif.appIcon || notif.image).replace("image://icon/", "");
++        const icon = /^[a-z0-9_]+$/.test(name) ? name : critical || warning ? "warning" : "info";
++        const type = critical ? Toast.Error : warning ? Toast.Warning : Toast.Info;
++        Toaster.toast(notif.summary, notif.body.replace(/<[^>]*>/g, ""), icon, type, critical || warning ? 10000 : 5000);
++        return true;
++    }
++
+     function hasFullscreen(): bool {
+         for (const monitor of Hypr.monitors.values) {
+             if (monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1))
+@@ -61,7 +78,10 @@
+         persistenceSupported: true
+         extraHints: ["x-caelestia-actions"]
+ 
+-        onNotification: notif => store.add(notif, root.shouldShowPopup())
++        onNotification: notif => {
++            if (!root.showAsToast(notif))
++                store.add(notif, root.shouldShowPopup());
++        }
+     }
+ 
+     // qmllint disable unresolved-type

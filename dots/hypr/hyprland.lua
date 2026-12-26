@@ -14,6 +14,7 @@ require("scheme/current")
 
 -- 3. Hotkeys Mappings Configuration Engine
 require("hyprland/keybinds")
+require("hyprland/workspaces")
 
 -- 4. Process Execution & System Hook Activations
 require("hyprland/execs")

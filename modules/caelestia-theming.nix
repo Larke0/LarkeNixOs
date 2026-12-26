@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, rofi, Spotify, Zen, Steam, MangoHud and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, Spotify, Zen, Steam, MangoHud and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -119,24 +119,6 @@ let
           esac
         done 2>/dev/null < "/proc/$pid/status" || true
       done
-    '';
-  };
-
-  rofiTheme = pkgs.writeShellApplication {
-    name = "caelestia-rofi-theme";
-    runtimeInputs = with pkgs; [ coreutils jq ];
-    text = ''
-      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
-      [ -e "$state/scheme.json" ] || exit 0
-      tmp=$(mktemp "$state/rofi-colors.XXXXXX")
-      trap 'rm -f "$tmp"' EXIT
-      jq -er '.colours as $c
-        | { bg0: "surface", bg1: "surfaceContainerHigh", bg2: "secondaryContainer", bg3: "primary",
-            fg0: "onSurface", fg1: "onSurface", fg2: "onSurfaceVariant", fg3: "outline" }
-        | to_entries
-        | "* {", (.[] | "    \(.key): #\($c[.value] // error("missing \(.value)"));"), "}"' \
-        "$state/scheme.json" > "$tmp"
-      mv "$tmp" "$state/rofi-colors.rasi"
     '';
   };
 
@@ -290,7 +272,6 @@ let
 
   postHook = pkgs.writeShellScript "caelestia-post-hook" ''
     ${kittyTheme}/bin/caelestia-kitty-theme || true
-    ${rofiTheme}/bin/caelestia-rofi-theme || true
     ${spotifyTheme}/bin/caelestia-spotify-theme || true
     ${zenTheme}/bin/caelestia-zen-theme || true
     ${steamTheme}/bin/caelestia-steam-theme || true

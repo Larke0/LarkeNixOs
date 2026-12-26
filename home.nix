@@ -177,7 +177,6 @@ in
     };
     "kitty".source      = ./dots/kitty;
     "fastfetch".source  = ./dots/fastfetch;
-    "rofi".source       = ./dots/rofi;
     # KDE apps read part of their palette from kdeglobals; without it they mix in light Breeze
     "kdeglobals".source = link "${config.home.homeDirectory}/.config/qtengine/caelestia.colors";
     # Only the config: Caelestia writes its theme to ~/.config/btop/themes
@@ -185,12 +184,9 @@ in
 
     # Hyprland Window Manager Architecture Modules
     "hypr/hyprland".source      = ./dots/hypr/hyprland;
-    "hypr/scripts".source       = ./dots/hypr/scripts;
     "hypr/hyprland.lua".source  = ./dots/hypr/hyprland.lua;
 
     # Hyprland Root Core Configuration Files (Swapped to Lua)
-    "hypr/hypridle.conf".source = ./dots/hypr/hypridle.conf;
-    "hypr/hyprlock.conf".source = ./dots/hypr/hyprlock.conf;
     "hypr/xdph.conf".source     = ./dots/hypr/xdph.conf;
     "hypr/custom/hyprland.lua.example".source = ./dots/hypr/custom/hyprland.lua.example;
 
@@ -362,7 +358,6 @@ in
       # Declarative Plugin Activation Engine Flags
       plugins = {
         betterGifPicker.enable = true;
-        #favoriteGifSearch.enable = true;
         gifPaste.enable = true;
         petpet.enable = true;
         imageZoom.enable = true;
@@ -373,7 +368,6 @@ in
         disableCallIdle.enable = false;
         fixImagesQuality.enable = true;
         fixSpotifyEmbeds.enable = true;
-        #friendsSince.enable = true;
         fullSearchContext.enable = true;
         gameActivityToggle.enable = true;
         greetStickerPicker.enable = true;
@@ -440,7 +434,11 @@ in
     # playing" one, and remove the unfinished
     # "Updates" page and the power profile buttons
     package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./modules/caelestia-toasts.patch ./modules/caelestia-mangohud.patch ];
+      patches = (old.patches or [ ]) ++ [
+        ./modules/caelestia-toasts.patch
+        ./modules/caelestia-mangohud.patch
+        ./modules/caelestia-notifications.patch # System notifications as toasts
+      ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
           grep -q '// System$' modules/nexus/$f.qml
@@ -552,8 +550,6 @@ in
         enabled = true;
         hiddenApps = [
           "amdgpu_top-tui"
-          "rofi-theme-selector"
-          "rofi"
           "chrome-pjibgclleladliembfgfagdaldikeohf-Default"
           "nvim-kitty"
           "nvim"
@@ -617,6 +613,4 @@ in
     Install.WantedBy = [ "default.target" ];
   };
  }
-
-
 

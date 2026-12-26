@@ -1,7 +1,0 @@
-configuration {
-	show-icons: true;
-	icon-theme: "Papirus";
-}
-
-
-@theme "rounded-nord-dark-larke.rasi"

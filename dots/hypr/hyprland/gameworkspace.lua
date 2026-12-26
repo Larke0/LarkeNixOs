@@ -1,108 +1,296 @@
--- ~/.config/hypr/hyprland/gameworkspace.lua
--- Games live on a normal named workspace. The per-machine list is kept in
--- ~/.local/state/hypr/games.tsv (one "class<TAB>title" per line) and is
--- edited by the game-slot command in home.nix.
+-- /etc/nixos/dots/hypr/hyprland/gameworkspace.lua
+-- Games get their own workspace, "games", and Heroic gets "heroic". Both live on
+-- the main monitor. The games to put there are saved per machine in
+-- ~/.local/state/hypr/games.tsv, one "class<TAB>title" per line, and
+-- SUPER + ALT + G edits that list.
 
-local HOME = os.getenv("HOME")
-local STATE_FILE = HOME .. "/.local/state/hypr/games.tsv"
-local GAME_WS = "name:games"
-local HEROIC_WS = "name:heroic"
-local MAIN_MONITOR = monitor1
+local workspaces = require("hyprland/workspaces")
 
--- Runs asynchronously when a saved game opens. Moves it to the games
--- workspace only if that workspace is empty.
-local PLACE_GAME = [==[
-games=$(hyprctl -j workspaces | jq -r '.[] | select(.name == "games") | .windows')
-if [ -z "$games" ] || [ "$games" -eq 0 ]; then
-  hyprctl dispatch "hl.dsp.window.move({ workspace = 'name:games', follow = true })"
-fi
-]==]
+local STATE_DIR = os.getenv("HOME") .. "/.local/state/hypr"
+local STATE_FILE = STATE_DIR .. "/games.tsv"
+local GAMES, HEROIC = "games", "heroic"
+local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
+-- The variable makes MangoHud load in its games
+local HEROIC_LAUNCH = "MANGOHUD=1 gio launch /run/current-system/sw/share/applications/com.heroicgameslauncher.hgl.desktop"
+local HOLD_MS = 500
 
--- ---------------------------------------------------------------------------
+for _, name in ipairs({ GAMES, HEROIC }) do
+	-- monitor1 comes from custom/hyprland.lua, on machines with more than one
+	hl.workspace_rule({ workspace = "name:" .. name, monitor = monitor1, persistent = true })
+end
+
+-- -----------------------------------------------------------------------------
 -- Helpers
--- ---------------------------------------------------------------------------
+-- -----------------------------------------------------------------------------
+
+local function notify(text)
+	workspaces.notify("Game Workspace", text, "sports_esports")
+end
+
+local function windows_on(name)
+	return hl.get_workspace_windows("name:" .. name) or {}
+end
+
+local function current_name()
+	local ws = hl.get_active_workspace()
+	return ws and ws.name
+end
+
+local function focus_workspace(name)
+	hl.dispatch(hl.dsp.focus({ workspace = tonumber(name) or "name:" .. name }))
+end
+
+local function move_window(win, workspace, follow)
+	hl.dispatch(hl.dsp.window.move({ workspace = workspace, follow = follow, window = "address:" .. win.address }))
+end
+
+-- -----------------------------------------------------------------------------
+-- Saved games
+-- -----------------------------------------------------------------------------
+
+local function entry(win)
+	return win.initial_class .. "\t" .. win.initial_title
+end
 
 local function load_games()
-	local list = {}
-	local f = io.open(STATE_FILE, "r")
-	if not f then
-		return list
+	local games = {}
+	local file = io.open(STATE_FILE, "r")
+	if file then
+		for line in file:lines() do
+			if line ~= "" then
+				games[#games + 1] = line
+			end
+		end
+		file:close()
 	end
-	for line in f:lines() do
-		local cls, title = line:match("^(.-)\t(.*)$")
-		if cls and cls ~= "" then
-			list[#list + 1] = { class = cls, title = title }
+	return games
+end
+
+local function is_saved(win)
+	for _, line in ipairs(load_games()) do
+		if line == entry(win) then
+			return true
 		end
 	end
-	f:close()
-	return list
+	return false
 end
 
-local function active_window()
-	local win = hl.get_active_window()
-	if not win then
-		return nil, nil
+local function save_game(win, keep)
+	local lines = {}
+	for _, line in ipairs(load_games()) do
+		if line ~= entry(win) then
+			lines[#lines + 1] = line
+		end
 	end
-	return win.initial_class or win.initialClass, win.initial_title or win.initialTitle
-end
+	if keep then
+		lines[#lines + 1] = entry(win)
+	end
 
--- ---------------------------------------------------------------------------
--- Workspace and placement
--- ---------------------------------------------------------------------------
-
-for _, ws in ipairs({ GAME_WS, HEROIC_WS }) do
-	if MAIN_MONITOR then
-		hl.workspace_rule({ workspace = ws, monitor = MAIN_MONITOR, persistent = true })
-	else
-		hl.workspace_rule({ workspace = ws, persistent = true })
+	local file = io.open(STATE_FILE, "w")
+	if not file then
+		os.execute("mkdir -p '" .. STATE_DIR .. "'")
+		file = io.open(STATE_FILE, "w")
+	end
+	if file then
+		file:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
+		file:close()
 	end
 end
 
--- When a window opens, if it's a saved game, let the shell decide placement
-hl.on("window.open", function()
-	local cls, title = active_window()
-	if not cls or cls == "" then
+-- -----------------------------------------------------------------------------
+-- Going back to where you were
+-- -----------------------------------------------------------------------------
+
+-- The last workspaces used on the main monitor: "normal" is never games or
+-- heroic, "any" is only never games
+local last = {}
+
+local function remember(ws)
+	local games = hl.get_workspace("name:" .. GAMES)
+	if not ws or ws.special or ws.name == GAMES then
 		return
 	end
-	for _, g in ipairs(load_games()) do
-		if g.class == cls and g.title == title then
-			hl.exec_cmd(PLACE_GAME)
-			return
+	if not (games and games.monitor and ws.monitor and games.monitor.name == ws.monitor.name) then
+		return
+	end
+	last.any = ws.name
+	if ws.name ~= HEROIC then
+		last.normal = ws.name
+	end
+end
+
+hl.on("workspace.active", remember)
+remember(hl.get_active_workspace())
+
+local function go_back(kind)
+	local name = last[kind]
+	if name == HEROIC and #windows_on(HEROIC) == 0 then
+		name = last.normal
+	end
+	if name then
+		focus_workspace(name)
+	else
+		hl.dispatch(hl.dsp.focus({ workspace = "previous_per_monitor" }))
+	end
+end
+
+-- -----------------------------------------------------------------------------
+-- Actions
+-- -----------------------------------------------------------------------------
+
+local function show_games()
+	if #windows_on(GAMES) > 0 then
+		focus_workspace(GAMES)
+	else
+		notify("No games open")
+	end
+end
+
+-- SUPER + G: switch between the games workspace and where you were
+local function toggle_games()
+	local name = current_name()
+	if name == GAMES and workspaces.close_special() then
+		return
+	end
+	if name == GAMES or name == HEROIC then
+		go_back("normal")
+	else
+		show_games()
+	end
+end
+
+-- SUPER + ALT + G: add the focused window to the games workspace, swap it with
+-- the game that's there, or take it out
+local function edit_games()
+	local win = hl.get_active_window()
+	if not win then
+		notify("No active window")
+		return
+	end
+
+	if win.workspace and win.workspace.name == GAMES then
+		save_game(win, false)
+		local id = workspaces.first_empty()
+		if id then
+			move_window(win, id, true)
 		end
+		notify("Removed: " .. win.initial_title)
+		return
+	end
+
+	save_game(win, true)
+	local game = windows_on(GAMES)[1]
+	if game then
+		move_window(game, win.workspace.id or win.workspace.addressable_name, false)
+		notify("Swapped: " .. win.initial_title .. " in, " .. game.initial_title .. " out")
+	else
+		notify("Added: " .. win.initial_title)
+	end
+	move_window(win, "name:" .. GAMES, true)
+end
+
+local function show_heroic(win)
+	hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
+	if win.workspace.name ~= HEROIC then
+		move_window(win, "name:" .. HEROIC, true)
+	end
+	if win.fullscreen ~= 2 then
+		hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+	end
+end
+
+local heroic_timeout -- Set while waiting for Heroic to open
+
+local function launch_heroic()
+	if heroic_timeout then
+		return
+	end
+	workspaces.notify("Heroic", "Starting Heroic...", "sports_esports")
+	hl.exec_cmd(HEROIC_LAUNCH)
+	heroic_timeout = hl.timer(function()
+		heroic_timeout = nil
+		workspaces.notify("Heroic", "Heroic did not open", "sports_esports")
+	end, { timeout = 15000, type = "oneshot" })
+end
+
+-- SUPER + H and the controller's home button. Global, because
+-- scripts/controller-home.py calls it through hyprctl.
+function toggle_heroic()
+	local name = current_name()
+	if name == GAMES and workspaces.close_special() then
+		return
+	end
+
+	-- On the other monitor, while the main one shows games or Heroic: go there
+	local games = hl.get_workspace("name:" .. GAMES)
+	local main = games and games.monitor
+	local shown = main and main.active_workspace and main.active_workspace.name
+	if main and not main.focused and (shown == GAMES or shown == HEROIC) then
+		focus_workspace(shown)
+		return
+	end
+
+	if name == HEROIC then
+		show_games()
+	elseif name ~= GAMES and #windows_on(GAMES) > 0 then
+		focus_workspace(GAMES)
+	else
+		local heroic = hl.get_windows({ class = HEROIC_CLASS })[1]
+		if heroic then
+			show_heroic(heroic)
+		else
+			launch_heroic()
+		end
+	end
+end
+
+-- -----------------------------------------------------------------------------
+-- Events
+-- -----------------------------------------------------------------------------
+
+hl.on("window.open", function(win)
+	if not win then
+		return
+	end
+	if heroic_timeout and win.initial_class == HEROIC_CLASS then
+		heroic_timeout:set_enabled(false)
+		heroic_timeout = nil
+		show_heroic(win)
+	elseif #windows_on(GAMES) == 0 and is_saved(win) then
+		move_window(win, "name:" .. GAMES, true)
 	end
 end)
 
--- Shell helper, run asynchronously after a window closes. Waits briefly so
--- the closed window is gone, then returns to the previous workspace if the
--- games workspace is now empty and we're still on it.
-local RETURN_IF_EMPTY = [==[
-sleep 0.3
-current=$(hyprctl -j activeworkspace | jq -r .name)
-case "$current" in
-  games|heroic)
-    count=$(hyprctl -j workspaces | jq -r --arg ws "$current" '.[] | select(.name == $ws) | .windows')
-    if [ -z "$count" ] || [ "$count" -eq 0 ]; then
-      /etc/profiles/per-user/larke/bin/ws-back any
-    fi
-    ;;
-esac
-]==]
-
--- When any window closes, check whether we should leave the games workspace
+-- Leave games or heroic once its last window has closed
 hl.on("window.close", function()
-	hl.exec_cmd(RETURN_IF_EMPTY)
+	hl.timer(function()
+		local name = current_name()
+		if (name == GAMES or name == HEROIC) and #windows_on(name) == 0 then
+			go_back("any")
+		end
+	end, { timeout = 300, type = "oneshot" })
 end)
 
--- ---------------------------------------------------------------------------
+-- -----------------------------------------------------------------------------
 -- Keybinds
--- ---------------------------------------------------------------------------
+-- -----------------------------------------------------------------------------
 
--- SUPER + G: tap toggles the games workspace, hold opens the recorder UI
-hl.bind("SUPER + G", hl.dsp.exec_cmd("game-key press"))
-hl.bind("SUPER + G", hl.dsp.exec_cmd("game-key release"), { release = true })
+-- SUPER + G: tap switches to games and back, hold opens the recorder
+local hold
 
--- SUPER + h: Does the same as the home button incontrollers
-hl.bind("SUPER + H", hl.dsp.exec_cmd("heroic-toggle"))
+hl.bind("SUPER + G", function()
+	hold = hl.timer(function()
+		hold = nil
+		hl.exec_cmd("gsr-ui-cli toggle-show")
+	end, { timeout = HOLD_MS, type = "oneshot" })
+end)
+hl.bind("SUPER + G", function()
+	if hold then
+		hold:set_enabled(false)
+		hold = nil
+		toggle_games()
+	end
+end, { release = true })
 
--- SUPER + ALT + G: add, remove or swap the focused window (see game-slot)
-hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd("game-slot"))
+hl.bind("SUPER + H", toggle_heroic)
+hl.bind("SUPER + ALT + G", edit_games)
