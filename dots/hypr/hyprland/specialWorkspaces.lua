@@ -1,50 +1,73 @@
 -- /etc/nixos/dots/hypr/hyprland/specialWorkspaces.lua
--- Special Workspace Assignment and Auto-Spawning Hooks
+-- Apps with their own special workspace, shown and hidden with SUPER + key.
+--
+-- To add one, copy a line below and change:
+--   name     what to call the workspace
+--   key      the shortcut, used with SUPER
+--   open     the command that starts the app
+--   class    the app's window class, or several: { "one", "two" }. With the app
+--            open, this lists them:  hyprctl clients | grep class
+--   title    (optional) also match windows that open with this exact title
+--   preload  (optional) true opens it hidden after login
 
-local special_workspaces = {
-	["special:Whatsapp"] = {
-		spawn = "flatpak run com.rtosta.zapzap",
-		rules = {
-			{ class = "^(com.rtosta.zapzap)$" },
-			{ class = "^(org.telegram.desktop)$" },
-		},
-	},
-	["special:discord"] = {
-		spawn = "discord",
-		rules = {
-			{ class = "^(discord)$" },
-			{ initial_class = "^(discord)$" },
-			{ initial_title = "^(Discord)$" },
-		},
-	},
-	["special:mixer"] = {
-		spawn = "pwvucontrol",
-		rules = {
-			{ class = "^(com.saivert.pwvucontrol)$" },
-		},
-	},
-	["special:spotify"] = {
-		spawn = "spotify",
-		rules = {
-			{ class = "^([sS]potify)$" },
-		},
+local apps = {
+	{ name = "mixer", key = "M", open = "pwvucontrol", class = "com.saivert.pwvucontrol", preload = true },
+	{ name = "discord", key = "D", open = "discord", class = "discord", title = "Discord" },
+	{ name = "spotify", key = "S", open = "spotify", class = { "spotify", "Spotify" } },
+	{
+		name = "Whatsapp",
+		key = "R",
+		open = "flatpak run com.rtosta.zapzap",
+		class = { "com.rtosta.zapzap", "org.telegram.desktop" },
 	},
 }
 
--- 1. Register window rules for each special workspace
-for workspace_name, cfg in pairs(special_workspaces) do
-	for _, match_rule in ipairs(cfg.rules) do
-		hl.window_rule({
-			match = match_rule,
-			workspace = workspace_name,
-		})
+-- -----------------------------------------------------------------------------
+-- Nothing below needs changing to add an app
+-- -----------------------------------------------------------------------------
+
+-- Matches exactly this text
+local function exactly(text)
+	return "^(" .. text:gsub("[%^%$%(%)%.%[%]%*%+%?{}|\\]", "\\%0") .. ")$"
+end
+
+local by_workspace = {}
+
+for _, app in ipairs(apps) do
+	local workspace = "special:" .. app.name
+	by_workspace[workspace] = app
+
+	hl.bind("SUPER + " .. app.key, hl.dsp.workspace.toggle_special(app.name))
+
+	local classes = type(app.class) == "table" and app.class or { app.class }
+	for _, class in ipairs(classes) do
+		hl.window_rule({ match = { class = exactly(class) }, workspace = workspace })
+		hl.window_rule({ match = { initial_class = exactly(class) }, workspace = workspace })
+	end
+	if app.title then
+		hl.window_rule({ match = { initial_title = exactly(app.title) }, workspace = workspace })
 	end
 end
 
--- 2. Auto-spawn when an empty special workspace is created
+-- Start the app when its workspace is opened empty
 hl.on("workspace.created", function(ws)
-	local cfg = special_workspaces[ws.name]
-	if cfg and cfg.spawn and ws.is_empty then
-		hl.exec_cmd(cfg.spawn)
+	local app = by_workspace[ws.name]
+	if app and app.preloading then
+		app.preloading = false -- Its window is already on the way
+	elseif app and ws.is_empty then
+		hl.exec_cmd(app.open)
 	end
+end)
+
+-- Open the preloaded ones in the background. WirePlumber starts 5 seconds after
+-- login (configuration.nix), and the mixer needs it.
+hl.on("hyprland.start", function()
+	hl.timer(function()
+		for workspace, app in pairs(by_workspace) do
+			if app.preload and not hl.get_workspace(workspace) then
+				app.preloading = true
+				hl.exec_cmd(app.open, { workspace = workspace .. " silent" })
+			end
+		end
+	end, { timeout = 10000, type = "oneshot" })
 end)

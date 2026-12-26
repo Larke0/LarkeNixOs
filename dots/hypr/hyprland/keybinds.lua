@@ -140,20 +140,7 @@ hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- -----------------------------------------------------------------------------
--- 3. Special Workspaces
--- -----------------------------------------------------------------------------
-local special_workspaces = {
-	R = "Whatsapp",
-	D = "discord",
-	S = "spotify",
-	m = "mixer",
-}
-
-for key, name in pairs(special_workspaces) do
-	hl.bind("SUPER + " .. key, hl.dsp.workspace.toggle_special(name))
-end
--- -----------------------------------------------------------------------------
--- 4. Audio Controls & System Hardware Keys
+-- 3. Audio Controls & System Hardware Keys
 -- -----------------------------------------------------------------------------
 local hardware_keys = {
 	{

@@ -100,11 +100,41 @@
          ColumnLayout {
 --- a/services/Players.qml
 +++ b/services/Players.qml
-@@ -61,22 +61,30 @@
+@@ -7,6 +7,7 @@
+ import Caelestia.Config
+ import Caelestia.I18n
+ import qs.components.misc
++import qs.services
+ 
+ Singleton {
+     id: root
+@@ -40,6 +41,19 @@
+         return "";
+     }
+ 
++    // Whether the focused window belongs to this player. Their names can differ a bit,
++    // such as "zen" and "zen-twilight", so one shared word is enough.
++    function isFocused(player: MprisPlayer): bool {
++        const win = Hypr.activeToplevel;
++        if (!win || (Hypr.isSpecialWorkspace(win.workspace) && win.workspace !== Hypr.focusedSpecialWorkspace))
++            return false;
++
++        const generic = ["com", "org", "net", "app", "desktop", "browser", "player", "music", "mozilla", "google", "github"];
++        const words = text => (text ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !generic.includes(w));
++        const playerWords = [...words(player.desktopEntry), ...words(player.identity)];
++        return words(win.lastIpcObject.class).some(w => playerWords.includes(w));
++    }
++
+     // Quickshell only emits postTrackChanged when trackid/url/title change, so late
+     // artist updates (common with mpv-mpris + yt-dlp player) never retrigger it. Watch
+     // title/artist too and toast once both are usable.
+@@ -61,22 +75,32 @@
              return;
  
          lastNowPlayingKey = key;
 -        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), "music_note");
++        if (isFocused(player))
++            return;
 +        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), getArtUrl(player) || "music_note");
      }
  

@@ -38,6 +38,7 @@ hl.window_rule({ match = { title = "^(Vtube Studio)", class = "^(steam_app_13258
 hl.window_rule({ match = { class = ".*" }, no_blur = true })
 hl.window_rule({ match = { class = "^(kitty)$" }, no_blur = false })
 hl.window_rule({ match = { class = "^(btop)$" }, no_blur = false })
+hl.window_rule({ match = { class = "^(org.quickshell)$" }, no_blur = false }) -- Caelestia settings
 
 hl.window_rule({ match = { class = "^(steam)$" }, float = true })
 hl.window_rule({ match = { class = "^(steam)$", initial_title = "^(Steam)$" }, float = false })
