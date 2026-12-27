@@ -11,7 +11,7 @@ local STATE_FILE = STATE_DIR .. "/games.tsv"
 local GAMES, HEROIC = "games", "heroic"
 local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
 -- The variable makes MangoHud load in its games
-local HEROIC_LAUNCH = "MANGOHUD=1 gio launch /run/current-system/sw/share/applications/com.heroicgameslauncher.hgl.desktop"
+local HEROIC_LAUNCH = "MANGOHUD=1 heroic"
 local HOLD_MS = 500
 
 for _, name in ipairs({ GAMES, HEROIC }) do
@@ -42,6 +42,23 @@ end
 
 local function move_window(win, workspace, follow)
 	hl.dispatch(hl.dsp.window.move({ workspace = workspace, follow = follow, window = "address:" .. win.address }))
+end
+
+-- action: "set" or "unset". Set doesn't tell the game, because some (FFXIV in
+-- windowed mode) turn it off again if they know
+local function fullscreen(win, action)
+	local window = "address:" .. win.address
+	if action == "set" then
+		hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = "set", window = window }))
+	else
+		hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset", window = window }))
+	end
+end
+
+-- Games fill the screen there. SUPER + SHIFT + F still turns it off for one
+local function move_to_games(win)
+	move_window(win, "name:" .. GAMES, true)
+	fullscreen(win, "set")
 end
 
 -- -----------------------------------------------------------------------------
@@ -170,6 +187,7 @@ local function edit_games()
 
 	if win.workspace and win.workspace.name == GAMES then
 		save_game(win, false)
+		fullscreen(win, "unset")
 		local id = workspaces.first_empty()
 		if id then
 			move_window(win, id, true)
@@ -181,12 +199,13 @@ local function edit_games()
 	save_game(win, true)
 	local game = windows_on(GAMES)[1]
 	if game then
+		fullscreen(game, "unset")
 		move_window(game, win.workspace.id or win.workspace.addressable_name, false)
 		notify("Swapped: " .. win.initial_title .. " in, " .. game.initial_title .. " out")
 	else
 		notify("Added: " .. win.initial_title)
 	end
-	move_window(win, "name:" .. GAMES, true)
+	move_to_games(win)
 end
 
 local function show_heroic(win)
@@ -256,8 +275,12 @@ hl.on("window.open", function(win)
 		heroic_timeout:set_enabled(false)
 		heroic_timeout = nil
 		show_heroic(win)
-	elseif #windows_on(GAMES) == 0 and is_saved(win) then
-		move_window(win, "name:" .. GAMES, true)
+	elseif is_saved(win) then
+		if #windows_on(GAMES) == 0 then
+			move_to_games(win)
+		elseif win.workspace and win.workspace.name == GAMES then
+			fullscreen(win, "set") -- opened there, such as after its launcher
+		end
 	end
 end)
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Watches gamepads: Home opens games or Heroic (hold it for the recorder), and
-# everything else is forwarded through a virtual copy. Also notifies about
-# connecting, disconnecting and low battery.
+# everything else is forwarded through a virtual copy. Inputs also count as
+# activity, like the keyboard and mouse. Also notifies about connecting,
+# disconnecting and low battery.
 import os
 import subprocess
 import threading
@@ -15,6 +16,8 @@ LOW_BATTERY = 20            # alert at or below this percent
 RECOVER_ABOVE = 25          # re-arm the alert above this percent
 BATTERY_INTERVAL = 60       # seconds between battery checks
 STARTUP_QUIET = 5           # don't announce devices found at startup
+ACTIVITY_INTERVAL = 5       # tell Hyprland about activity at most this often, in seconds
+STICK_MOVEMENT = 0.2        # part of its range an axis must move to count, so drift does not
 NAME_FILTER = ("controller", "gamepad")  # battery alerts only for matching models
 
 started = time.monotonic()
@@ -40,6 +43,32 @@ def open_recorder():
 def toggle_heroic():
     # Defined in dots/hypr/hyprland/gameworkspace.lua
     subprocess.Popen(["hyprctl", "eval", "toggle_heroic()"], stdout=subprocess.DEVNULL)
+
+
+class Activity:
+    """Keeps the screen on, or turns it back on, while the controller is used."""
+
+    def __init__(self, dev):
+        self.axes = dict(dev.capabilities().get(ecodes.EV_ABS, []))
+        self.positions = {code: info.value for code, info in self.axes.items()}
+        self.reported = 0
+
+    def is_input(self, ev):
+        if ev.type == ecodes.EV_KEY:
+            return True
+        if ev.type != ecodes.EV_ABS or ev.code not in self.axes:
+            return False
+        info = self.axes[ev.code]
+        if abs(ev.value - self.positions[ev.code]) < (info.max - info.min) * STICK_MOVEMENT:
+            return False
+        self.positions[ev.code] = ev.value
+        return True
+
+    def handle(self, ev):
+        if self.is_input(ev) and time.monotonic() - self.reported > ACTIVITY_INTERVAL:
+            self.reported = time.monotonic()
+            # Restarts the idle timers, as a key press would
+            subprocess.Popen(["hyprctl", "eval", "hl.dispatch(hl.dsp.force_idle(0))"], stdout=subprocess.DEVNULL)
 
 
 def forget(path):
@@ -75,8 +104,10 @@ def watch(path):
         if announce_ok():
             notify("Controller connected", dev.name)
 
+        activity = Activity(dev)
         hold = None  # running while Home is held, until it opens the recorder
         for ev in dev.read_loop():
+            activity.handle(ev)
             if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
                 if ev.value == 1:
                     hold = threading.Timer(HOLD_SECONDS, open_recorder)
