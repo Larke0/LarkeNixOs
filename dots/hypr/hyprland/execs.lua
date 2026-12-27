@@ -21,4 +21,11 @@ hl.on("hyprland.start", function()
 		"until systemctl --user -q is-active graphical-session.target; do sleep 1; done; "
 			.. "NAUTILUS_PERSIST=1 exec nautilus --gapplication-service"
 	)
+
+	-- Read Zen's biggest files into memory, so its first launch doesn't wait for the disk.
+	-- Zen itself isn't started, and Linux drops them again if something needs the memory
+	hl.exec_cmd(
+		'sleep 5; cd "$(dirname "$(readlink -f "$(command -v zen-twilight)")")"/../lib/zen-bin-* '
+			.. "&& cat libxul.so omni.ja browser/omni.ja > /dev/null"
+	)
 end)

@@ -57,8 +57,9 @@ let
         watching = true;
         const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
         const watcher = await Subprocess.call({
-          command: "${pkgs.inotify-tools}/bin/inotifywait",
-          arguments: ["-mq", "-e", "close_write,moved_to", "--include", "/zen-colors\\.css$", path.replace(/\/[^/]*$/, "")],
+          // setpriv makes the kernel stop inotifywait when Zen closes or crashes
+          command: "${pkgs.util-linux}/bin/setpriv",
+          arguments: ["--pdeathsig", "TERM", "${pkgs.inotify-tools}/bin/inotifywait", "-mq", "-e", "close_write,moved_to", "--include", "/zen-colors\\.css$", path.replace(/\/[^/]*$/, "")],
         });
         while (await watcher.stdout.readString()) reload();
       };
