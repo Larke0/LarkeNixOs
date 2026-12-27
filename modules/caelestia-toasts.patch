@@ -225,7 +225,7 @@
              id: toastInner
  
              modelData: toast.modelData
-+            opacity: !root.seeThrough ? 1 : root.fullscreen ? 0.3 : 0.5
++            opacity: !root.seeThrough ? 1 : root.fullscreen ? 0.4 : 0.6
 +
 +            Behavior on opacity {
 +                Anim {
