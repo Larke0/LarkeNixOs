@@ -179,7 +179,7 @@
          anchors.margins: Tokens.padding.medium
 --- a/modules/utilities/toasts/Toasts.qml
 +++ b/modules/utilities/toasts/Toasts.qml
-@@ -10,6 +10,12 @@
+@@ -10,6 +10,15 @@
  Item {
      id: root
  
@@ -189,10 +189,13 @@
 +    // Cursor position in this item, or null when it isn't tracked
 +    property var cursor: null
 +
++    // Fades all toasts while the cursor is over any of them, or the gaps between
++    readonly property bool seeThrough: fullscreen && cursor !== null && cursor.x >= 0 && cursor.x < width && cursor.y >= 0 && cursor.y < height
++
      readonly property int spacing: Tokens.spacing.small
      property bool flag
  
-@@ -34,6 +40,25 @@
+@@ -34,6 +43,25 @@
          return h;
      }
  
@@ -218,23 +221,11 @@
      Repeater {
          id: repeater
  
-@@ -73,6 +98,11 @@
-             return index >= Config.utilities.maxToasts + extraHidden;
-         }
- 
-+        readonly property bool seeThrough: {
-+            const pos = root.cursor;
-+            return root.fullscreen && pos !== null && pos.x >= x && pos.x < x + width && pos.y >= y && pos.y < y + height;
-+        }
-+
-         onPreviewHiddenChanged: {
-             if (initAnim.running && previewHidden)
-                 initAnim.stop();
-@@ -135,6 +165,13 @@
+@@ -135,6 +163,13 @@
              id: toastInner
  
              modelData: toast.modelData
-+            opacity: toast.seeThrough ? 0.2 : 1
++            opacity: root.seeThrough ? 0.2 : 1
 +
 +            Behavior on opacity {
 +                Anim {
