@@ -190,7 +190,7 @@
 +    property var cursor: null
 +
 +    // Fades all toasts while the cursor is over any of them, or the gaps between
-+    readonly property bool seeThrough: fullscreen && cursor !== null && cursor.x >= 0 && cursor.x < width && cursor.y >= 0 && cursor.y < height
++    readonly property bool seeThrough: cursor !== null && cursor.x >= 0 && cursor.x < width && cursor.y >= 0 && cursor.y < height
 +
      readonly property int spacing: Tokens.spacing.small
      property bool flag
@@ -199,7 +199,7 @@
          return h;
      }
  
-+    // Clicks go through toasts over fullscreen windows, so they get no hover events.
++    // Clicks go through toasts, so they get no hover events.
 +    // Ask Hyprland for the cursor position instead, only while toasts are showing.
 +    Timer {
 +        id: cursorTimer
@@ -207,7 +207,7 @@
 +        interval: 100
 +        repeat: true
 +        triggeredOnStart: true
-+        running: root.fullscreen && repeater.count > 0
++        running: repeater.count > 0
 +        onRunningChanged: {
 +            if (!running)
 +                root.cursor = null;
@@ -225,7 +225,7 @@
              id: toastInner
  
              modelData: toast.modelData
-+            opacity: root.seeThrough ? 0.2 : 1
++            opacity: !root.seeThrough ? 1 : root.fullscreen ? 0.3 : 0.5
 +
 +            Behavior on opacity {
 +                Anim {

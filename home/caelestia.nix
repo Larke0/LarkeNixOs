@@ -6,7 +6,7 @@
     enable = true;
 
     # Start games from the launcher with MangoHud, make toasts see-through like
-    # notifications and fade when hovered over a fullscreen window, show the
+    # notifications and fade when hovered (more over fullscreen windows), show the
     # cover in the "Now playing" one, and remove the unfinished "Updates" page
     # and the power profile buttons
     package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
