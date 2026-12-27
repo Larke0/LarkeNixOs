@@ -28,6 +28,10 @@
     };
   };
 
+  # Load the Intel driver first. Otherwise NVIDIA may become the first graphics
+  # device, and video players then decode on it and keep it awake.
+  boot.initrd.kernelModules = [ "i915" ];
+
   boot.extraModprobeConfig = ''
     options nvidia NVreg_DynamicPowerManagement=0x02
   '';

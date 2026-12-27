@@ -14,4 +14,11 @@ hl.on("hyprland.start", function()
 
 	-- GPU screen recorder daemon
 	hl.exec_cmd("gsr-ui launch-daemon")
+
+	-- Keep Nautilus loaded in the background, so the first window opens quickly too.
+	-- Without NAUTILUS_PERSIST it quits after 12 seconds with no windows
+	hl.exec_cmd(
+		"until systemctl --user -q is-active graphical-session.target; do sleep 1; done; "
+			.. "NAUTILUS_PERSIST=1 exec nautilus --gapplication-service"
+	)
 end)

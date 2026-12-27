@@ -40,6 +40,10 @@ in
     gi.require_version("Gtk", "4.0")
     from gi.repository import Gdk, Gio, GLib, Gtk
 
+    # Set by the preload in execs.lua, and only needed at startup. Running "nautilus" from an
+    # app that inherited it would never exit
+    os.environ.pop("NAUTILUS_PERSIST", None)
+
     PATH = os.path.join(GLib.get_user_config_dir(), "gtk-4.0", "gtk.css")
 
     provider = Gtk.CssProvider()
