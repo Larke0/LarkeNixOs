@@ -57,6 +57,8 @@ hl.config({
 		focus_on_activate = true,
 		force_default_wallpaper = 0,
 		disable_hyprland_logo = true,
+		-- Installed by home/dotfiles.nix. "default" = system sound, "none" = mute
+		bell_sound = os.getenv("HOME") .. "/.config/hypr/sounds/bell.oga",
 	},
 	ecosystem = {
 		no_update_news = true,

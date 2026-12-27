@@ -1,5 +1,5 @@
 # Links the files in dots/ into ~/.config
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   # Links to a path on disk instead of copying it into the Nix store
@@ -29,6 +29,9 @@ in
     # Hyprland Window Manager Architecture Modules
     "hypr/hyprland".source      = ../dots/hypr/hyprland;
     "hypr/hyprland.lua".source  = ../dots/hypr/hyprland.lua;
+    # System bell, used by misc.bell_sound in dots/hypr/hyprland/general.lua
+    "hypr/sounds/bell.oga".source =
+      "${pkgs.kdePackages.ocean-sound-theme}/share/sounds/ocean/stereo/dialog-error.oga";
 
     # Hyprland Root Core Configuration Files (Swapped to Lua)
     "hypr/xdph.conf".source     = ../dots/hypr/xdph.conf;
