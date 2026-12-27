@@ -40,6 +40,7 @@ if [ -e "$game/ReShade.ini" ]; then cp "$game/ReShade.ini" "$data/"; fi
 
 if [ "$action" = remove ]; then
   is_reshade || fail "ReShade isn't installed"
+  touch "$data/removed" # So "ffxiv" doesn't install it again
   rm -f "$game"/{d3d11.dll,d3dcompiler_47.dll,ReShade.log}
   if [ -e "$system32/d3dcompiler_47.dll.wine-backup" ]; then
     mv "$system32/d3dcompiler_47.dll.wine-backup" "$system32/d3dcompiler_47.dll"
@@ -48,6 +49,7 @@ if [ "$action" = remove ]; then
   exit
 fi
 
+rm -f "$data/removed"
 work=$(mktemp -d "$data/tmp.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 

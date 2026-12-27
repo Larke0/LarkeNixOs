@@ -65,3 +65,11 @@ hl.window_rule({
 	size = { "monitor_w * 0.4", "monitor_h * 0.75" },
 	center = true,
 })
+
+-- XIVLauncher, the same way. The game has its own class, so it isn't affected
+hl.window_rule({
+	match = { class = "^(XIVLauncher.Core)$" },
+	float = true,
+	size = { "monitor_w * 0.7", "monitor_h * 0.8" },
+	center = true,
+})
