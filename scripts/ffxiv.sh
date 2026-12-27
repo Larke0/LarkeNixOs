@@ -1,5 +1,6 @@
 # Opens XIVLauncher, or with --play logs in and starts Final Fantasy XIV directly.
-# Before that, it installs or updates ReShade with ffxiv-reshade, in a terminal.
+# Before that, it installs or updates ReShade with ffxiv-reshade, in a terminal, and
+# opens Steam if the account needs it.
 
 xl=$HOME/.xlcore
 game=$xl/ffxiv/game
@@ -19,6 +20,7 @@ play=false
 case "${1:-}" in
   "") ;;
   --play) play=true ;;
+  --wait-for-steam) ;; # Used by start_steam below
   -h | --help) usage; exit ;;
   *) usage >&2; exit 1 ;;
 esac
@@ -33,14 +35,65 @@ downloaded() {
     && ! grep -q '^2012\.01\.01' "$game/ffxivgame.ver"
 }
 
-# Is there a password for the account XIVLauncher would use? The password itself is in
-# the keyring. If it's missing there, XIVLauncher stops at its menu on its own
-login_saved() {
+# The saved account XIVLauncher would use, as JSON
+account() {
   jq -e --arg id "$(setting CurrentAccountId)" '
+    def yes: if . then "True" else "False" end;
     (if length > 1
-     then map(select("\(.UserName)-\(if .UseOtp then "True" else "False" end)-\(if .UseSteamServiceAccount then "True" else "False" end)" == $id))
+     then map(select("\(.UserName)-\(.UseOtp | yes)-\(.UseSteamServiceAccount | yes)" == $id))
      else . end)
-    | .[0] | .SavePassword and (.UserName // "") != ""' "$xl/accounts.json" >/dev/null 2>&1
+    | .[0] // empty' "$xl/accounts.json" 2>/dev/null
+}
+
+# Is its password saved? The password itself is in the keyring. If it's missing there,
+# XIVLauncher stops at its menu on its own
+login_saved() { account | jq -e '.SavePassword and (.UserName // "") != ""' >/dev/null; }
+
+# Is "Steam service account" checked for it?
+uses_steam() { account | jq -e '.UseSteamServiceAccount' >/dev/null; }
+
+steam_log=$HOME/.steam/steam/logs/connection_log.txt
+steam_log_size() { stat -Lc %s "$steam_log" 2>/dev/null || echo 0; }
+
+# Is Steam open and logged in? Only looks at what it logged after the first $1 bytes
+steam_ready() {
+  local from=$1 last
+  pgrep -x steam >/dev/null || return 1
+  [ "$(steam_log_size)" -ge "$from" ] || from=0 # Steam started a new log
+  last=$(tail -c "+$((from + 1))" "$steam_log" 2>/dev/null \
+    | grep -aoE '^\[[^]]+\] \[(Logged|Logging|Connect)[A-Za-z]* ?[A-Za-z]*,' | tail -n1) || true
+  [[ $last == *"[Logged On,"* ]]
+}
+
+# Waits for Steam, with a spinner. Gives up after two minutes
+wait_for_steam() {
+  local frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0
+  printf '\e[?25l\n'
+  while ! steam_ready "$1"; do
+    if [ "$SECONDS" -ge 120 ]; then printf '\e[?25h\n'; return 1; fi
+    printf '\r\e[K   %s  Launching Steam...' "${frames:i++%10:1}"
+    sleep 0.2
+  done
+  printf '\r\e[K   ✓  Steam is ready\e[?25h\n'
+  sleep 0.5
+}
+
+# Opens Steam in the background if it isn't, and shows a small window until it's logged in.
+# hypr/hyprland/rules.lua makes that window float
+start_steam() {
+  local from=0
+  ! steam_ready 0 || return 0
+  if ! pgrep -x steam >/dev/null; then
+    from=$(steam_log_size) # What's there is from the last time it was open
+    setsid -f steam -silent >/dev/null 2>&1 </dev/null
+  fi
+  if [ -t 1 ]; then
+    wait_for_steam "$from" || true
+  else
+    kitty --class ffxiv-steam --title "Launching Steam" -o confirm_os_window_close=0 \
+      "$0" --wait-for-steam "$from" >/dev/null 2>&1 || true
+  fi
+  steam_ready "$from"
 }
 
 # Prints what ffxiv-reshade has to do: "install", "update" or nothing
@@ -85,6 +138,8 @@ run_reshade() {
     fi' _ "$1" "${command[@]}" || true
 }
 
+if [ "${1:-}" = --wait-for-steam ]; then wait_for_steam "$2"; exit; fi
+
 if running; then
   if $play; then say "The game is already running"; exit; fi
 elif downloaded; then
@@ -97,6 +152,11 @@ if $play && ! downloaded; then
   play=false
 elif $play && ! login_saved; then
   say "No saved login. Log in with \"Save password\" on"
+  play=false
+fi
+
+if ! running && uses_steam && ! start_steam; then
+  say "Steam did not log in. Opening XIVLauncher's menu instead"
   play=false
 fi
 

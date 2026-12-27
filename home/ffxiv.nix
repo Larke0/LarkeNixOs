@@ -10,10 +10,10 @@ let
     text = builtins.readFile ../scripts/ffxiv-reshade.sh;
   };
 
-  # XIVLauncher.Core and kitty come from the system's PATH
+  # XIVLauncher.Core, Steam and kitty come from the system's PATH
   ffxiv = pkgs.writeShellApplication {
     name = "ffxiv";
-    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade ];
+    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade util-linux ];
     text = builtins.readFile ../scripts/ffxiv.sh;
   };
 in

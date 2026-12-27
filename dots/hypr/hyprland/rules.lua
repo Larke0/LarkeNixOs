@@ -73,3 +73,12 @@ hl.window_rule({
 	size = { "monitor_w * 0.7", "monitor_h * 0.8" },
 	center = true,
 })
+
+-- The "Launching Steam" window from scripts/ffxiv.sh
+hl.window_rule({
+	match = { class = "^(ffxiv-steam)$" },
+	float = true,
+	size = { 360, 110 },
+	center = true,
+	no_blur = false,
+})
