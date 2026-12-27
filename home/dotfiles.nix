@@ -1,5 +1,5 @@
 # Links the files in dots/ into ~/.config
-{ config, lib, pkgs, ... }:
+{ config, lib, ... }:
 
 let
   # Links to a path on disk instead of copying it into the Nix store
@@ -30,12 +30,8 @@ in
     "hypr/hyprland".source      = ../dots/hypr/hyprland;
     "hypr/hyprland.lua".source  = ../dots/hypr/hyprland.lua;
     # System bell, used by misc.bell_sound in dots/hypr/hyprland/general.lua.
-    # Cuts the near silence at the start of the file, which made it sound late.
-    "hypr/sounds/bell.oga".source = pkgs.runCommand "bell.oga" { nativeBuildInputs = [ pkgs.ffmpeg-headless ]; } ''
-      ffmpeg -v error -ss 0.07 \
-        -i ${pkgs.kdePackages.ocean-sound-theme}/share/sounds/ocean/stereo/dialog-error.oga \
-        -af afade=t=in:d=0.004 -c:a libvorbis -q:a 6 -f ogg $out
-    '';
+    # KDE's Ocean "dialog-error" without the near silence at the start.
+    "hypr/sounds/bell.oga".source = ../dots/hypr/sounds/bell.oga;
 
     # Hyprland Root Core Configuration Files (Swapped to Lua)
     "hypr/xdph.conf".source     = ../dots/hypr/xdph.conf;
