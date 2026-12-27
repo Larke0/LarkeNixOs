@@ -13,6 +13,7 @@ let
     pname = "caelestia-sddm";
     version = "unstable";
     inherit src;
+    patches = [ ./sddm-battery-wallpaper.patch ]; # Pause the video wallpaper and logo on battery
     installPhase = ''
       runHook preInstall
       mkdir -p $out/share/sddm/themes
@@ -100,6 +101,8 @@ in
 
   services.displayManager.sddm = {
     settings.Theme.ThemeDir = themeDir;
+    # Lets the theme read the charger state, see sddm-battery-wallpaper.patch
+    settings.General.GreeterEnvironment = "QML_XHR_ALLOW_FILE_READ=1";
     theme = "caelestia";
     extraPackages = with pkgs.qt6; [
       qt5compat

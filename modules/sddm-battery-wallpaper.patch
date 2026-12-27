@@ -1,0 +1,104 @@
+--- a/themes/locklike/components/Logo.qml
++++ b/themes/locklike/components/Logo.qml
+@@ -8,6 +8,7 @@
+ 
+     property real blurAmount: skipIntroAnimation ? 0 : 1
+     property bool skipIntroAnimation
++    property bool onBattery: false
+     property real speedFactor: 0.6
+     property real star1Opacity: skipIntroAnimation ? 1 : 0
+     property real star2Opacity: skipIntroAnimation ? 1 : 0
+@@ -372,6 +373,7 @@
+ 
+     SequentialAnimation {
+         running: true
++        paused: root.onBattery
+         loops: Animation.Infinite
+ 
+         PauseAnimation {
+--- a/themes/locklike/components/VideoBackground.qml
++++ b/themes/locklike/components/VideoBackground.qml
+@@ -9,6 +9,38 @@
+     readonly property var candidates: ["mp4", "webm", "mkv", "mov", "m4v", "avi"]
+     property int probeIndex: 0
+ 
++    // Paused shows the first frame, so the wallpaper is still there on battery
++    property bool onBattery: false
++
++    function updatePlayback() {
++        if (!isActive)
++            return;
++        if (onBattery)
++            player.pause();
++        else
++            player.play();
++    }
++
++    // The kernel's charger state. Without this charger (a desktop) the video just plays
++    function checkCharger() {
++        const xhr = new XMLHttpRequest();
++        xhr.onreadystatechange = function () {
++            if (xhr.readyState === XMLHttpRequest.DONE)
++                root.onBattery = xhr.responseText.trim() === "0";
++        };
++        xhr.open("GET", "file:///sys/class/power_supply/ACAD/online");
++        xhr.send();
++    }
++
++    onOnBatteryChanged: updatePlayback()
++
++    Timer {
++        interval: 2000
++        running: true
++        repeat: true
++        onTriggered: root.checkCharger()
++    }
++
+     function probeNext() {
+         if (probeIndex >= candidates.length)
+             return;
+@@ -19,6 +51,7 @@
+     }
+ 
+     Component.onCompleted: {
++        checkCharger();
+         if (config.backgroundVideoEnabled !== "false")
+             probeNext();
+     }
+@@ -43,7 +76,7 @@
+             if (mediaStatus === MediaPlayer.LoadedMedia) {
+                 if (player.hasVideo) {
+                     root.isActive = true;
+-                    player.play();
++                    root.updatePlayback();
+                 } else {
+                     root.probeNext();
+                 }
+--- a/themes/locklike/Main.qml
++++ b/themes/locklike/Main.qml
+@@ -287,6 +287,7 @@
+                     clip: true
+ 
+                     CaelestiaFetch {
++                        onBattery: videoLoader.item ? videoLoader.item.onBattery : false
+                         firstInput: root.firstInput
+                         currentUser: userPicker.currentText
+                         currentSession: sessionPickerBtn.currentText
+--- a/themes/locklike/widgets/CaelestiaFetch.qml
++++ b/themes/locklike/widgets/CaelestiaFetch.qml
+@@ -6,6 +6,7 @@
+     id: root
+ 
+     required property bool firstInput
++    property bool onBattery: false
+     required property string currentSession
+     required property string currentUser
+     required property int rectHeight
+@@ -58,6 +59,7 @@
+ 
+             Logo {
+                 skipIntroAnimation: root.firstInput
++                onBattery: root.onBattery
+                 Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+                 Layout.leftMargin: 25
+                 Layout.topMargin: 50
