@@ -80,7 +80,7 @@ hl.animation({ leaf = "fadeDim", enabled = true, speed = 4, bezier = "smoothIn" 
 hl.animation({ leaf = "fadeDpms", enabled = true, speed = 4, bezier = "smoothIn" })
 
 -- Workspaces (Using the specific 'spring' key)
--- gameworkspace.lua switches to and from games with another style, then sets this back
+-- gameworkspace.lua uses another style while the games or heroic workspace is shown
 local WORKSPACES = { leaf = "workspaces", enabled = true, speed = 10, spring = "spring_workspace", style = "slidevert" }
 hl.animation(WORKSPACES)
 hl.animation({

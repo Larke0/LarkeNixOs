@@ -14,13 +14,21 @@ local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
 -- The variable makes MangoHud load in its games
 local HEROIC_LAUNCH = "MANGOHUD=1 heroic"
 local HOLD_MS = 500
--- Switching to and from games and Heroic (SUPER + G, SUPER + H, the controller's
--- home button) uses this instead of the usual workspace animation
+-- Switching to and from games and heroic, however you do it, uses this
+-- instead of the usual workspace animation
 local GAMES_STYLE = "fade"
 
 for _, name in ipairs({ GAMES, HEROIC }) do
-	-- monitor1 comes from custom/hyprland.lua, on machines with more than one
-	hl.workspace_rule({ workspace = "name:" .. name, monitor = monitor1, persistent = true })
+	-- monitor1 comes from custom/hyprland.lua, on machines with more than one.
+	-- Switching to a workspace uses its rule's animation for both halves of the
+	-- switch. Hyprland reads it only when the workspace is created, so a change to
+	-- it needs Hyprland restarted.
+	hl.workspace_rule({
+		workspace = "name:" .. name,
+		monitor = monitor1,
+		persistent = true,
+		animation = GAMES_STYLE,
+	})
 end
 
 -- -----------------------------------------------------------------------------
@@ -143,6 +151,37 @@ end
 hl.on("workspace.active", remember)
 remember(hl.get_active_workspace())
 
+-- -----------------------------------------------------------------------------
+-- Leaving with GAMES_STYLE
+-- -----------------------------------------------------------------------------
+
+-- Switching away from games or heroic uses the animation of the workspace you go
+-- to, which is the usual one. So while either is shown on the focused monitor, the
+-- usual one is GAMES_STYLE. Hyprland sends workspace.active after a switch has
+-- started, so the switch away still uses it.
+local leaving_style = false
+
+local function update_style()
+	local name = current_name()
+	local on_games = name == GAMES or name == HEROIC
+	if on_games == leaving_style then
+		return
+	end
+	leaving_style = on_games
+	local spec = {}
+	for key, value in pairs(looks.workspaces) do
+		spec[key] = value
+	end
+	if on_games then
+		spec.style = GAMES_STYLE
+	end
+	hl.animation(spec)
+end
+
+hl.on("workspace.active", update_style)
+hl.on("monitor.focused", update_style)
+update_style()
+
 local function go_back(kind)
 	local name = last[kind]
 	if name == HEROIC and #windows_on(HEROIC) == 0 then
@@ -167,35 +206,17 @@ local function show_games()
 	end
 end
 
--- Runs fn with the workspaces animation set to GAMES_STYLE. Hyprland only reads
--- the style when a switch starts, so setting it back right away is fine.
-local function with_games_style(fn)
-	local spec = {}
-	for key, value in pairs(looks.workspaces) do
-		spec[key] = value
-	end
-	spec.style = GAMES_STYLE
-	hl.animation(spec)
-	local ok, err = pcall(fn)
-	hl.animation(looks.workspaces)
-	if not ok then
-		error(err, 0)
-	end
-end
-
 -- SUPER + G: switch between the games workspace and where you were
 local function toggle_games()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
 	end
-	with_games_style(function()
-		if name == GAMES or name == HEROIC then
-			go_back("normal")
-		else
-			show_games()
-		end
-	end)
+	if name == GAMES or name == HEROIC then
+		go_back("normal")
+	else
+		show_games()
+	end
 end
 
 -- SUPER + ALT + G: add the focused window to the games workspace, swap it with
@@ -254,7 +275,9 @@ local function launch_heroic()
 	end, { timeout = 15000, type = "oneshot" })
 end
 
-local function switch_heroic()
+-- SUPER + H and the controller's home button. Global, because
+-- scripts/controller-home.py calls it through hyprctl.
+function toggle_heroic()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
@@ -283,12 +306,6 @@ local function switch_heroic()
 	end
 end
 
--- SUPER + H and the controller's home button. Global, because
--- scripts/controller-home.py calls it through hyprctl.
-function toggle_heroic()
-	with_games_style(switch_heroic)
-end
-
 -- -----------------------------------------------------------------------------
 -- Events
 -- -----------------------------------------------------------------------------
@@ -300,9 +317,7 @@ hl.on("window.open", function(win)
 	if heroic_timeout and win.initial_class == HEROIC_CLASS then
 		heroic_timeout:set_enabled(false)
 		heroic_timeout = nil
-		with_games_style(function()
-			show_heroic(win)
-		end)
+		show_heroic(win)
 	elseif is_saved(win) then
 		if #windows_on(GAMES) == 0 then
 			move_to_games(win)
