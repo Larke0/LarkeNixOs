@@ -1,7 +1,7 @@
 { config, lib, pkgs, pkgs-unstable, inputs, ... }:
 
 {
-  imports = [ ./unplug-dim.nix ];
+  imports = [ ./cpu-power-limit.nix ./unplug-dim.nix ];
 
   networking.hostName = "suika";
 

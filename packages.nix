@@ -34,7 +34,13 @@ in
     distrobox
     firefox
     mullvad-browser
-    inputs.helium.packages.${stdenv.hostPlatform.system}.default # Helium browser
+    # Helium browser, directly on Wayland instead of through XWayland
+    (symlinkJoin {
+      name = "helium-wayland";
+      paths = [ inputs.helium.packages.${stdenv.hostPlatform.system}.default ];
+      nativeBuildInputs = [ makeWrapper ];
+      postBuild = "wrapProgram $out/bin/helium --add-flags --ozone-platform=wayland";
+    })
     zenity
     unrar
     hicolor-icon-theme
