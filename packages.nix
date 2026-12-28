@@ -150,6 +150,7 @@ in
     # Coding
     gh
     conda
+    python3
     unstable.claude-code
   ]
   # Laptop only
