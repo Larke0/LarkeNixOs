@@ -49,6 +49,10 @@ in
     "MangoHud/MangoHud.conf".source = link "${config.xdg.stateHome}/caelestia/mangohud.conf";
   };
 
+  # Instructions Claude Code reads in every chat. Linked to the repo itself, so edits
+  # apply without a rebuild
+  home.file.".claude/CLAUDE.md".source = link "/etc/nixos/dots/claude/CLAUDE.md";
+
   # Runs after the configuration state has been calculated and written (`writeBoundary`).
   # This hook handles items that *must* execute directly on the actual file system, 
   # such as cloning networks or preparing placeholder tracking logs.
