@@ -4,6 +4,7 @@
     ./audio.nix
     ./boot.nix
     ./desktop.nix
+    ./desktop-priority.nix
     ./gaming.nix
     ./hardware.nix
     ./locale.nix
