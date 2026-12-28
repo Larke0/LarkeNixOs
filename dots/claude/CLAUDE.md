@@ -6,6 +6,12 @@ question, stop there.
 
 - `/etc/nixos` is owned by root. Get root through polkit with `run0 --pipe`, not
   `sudo` (it can't ask for a password here) or `pkexec` (not setuid here).
+- Always name the task, so the prompt shows that Claude is asking and what for:
+  `run0 --pipe --unit=claude-<what-it-does>-$(date +%H%M%S) ...`, for example
+  `claude-rebuild-and-push-143005`. The time keeps the name unique.
+- Right before the prompt, say in plain words what the task will do, in the order it
+  happens, including anything I will notice (such as Caelestia restarting):
+  `notify-send -a Claude "Claude is asking for root" "1. Edit ... 2. Rebuild 3. Push"`
 - Use a single polkit prompt: prepare and check the edit as my user first
   (diff, `nix-instantiate --parse`), then run one root script that does
   everything. Run it in the background, because rebuilds can be slow.
