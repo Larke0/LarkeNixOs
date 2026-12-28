@@ -11,6 +11,7 @@
     ./network.nix
     ./nix.nix
     ./services.nix
+    ./streaming.nix
     ./users.nix
   ];
 }
