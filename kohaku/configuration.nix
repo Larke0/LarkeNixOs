@@ -195,6 +195,21 @@
       esac
       ${pkgs.sbctl}/bin/sbctl sign -s "$f" 2>/dev/null || true
     done
+
+    # Boot the newest generation's eac entry by default. The regular kernel's
+    # entry stays in the menu: hold Space while booting to pick it.
+    esp=${config.boot.loader.efi.efiSysMountPoint}
+    default=$(${pkgs.gnused}/bin/sed -n 's/^default //p' "$esp/loader/loader.conf")
+    system=$(${pkgs.gnused}/bin/sed -n 's|^options init=\(/nix/store/[^ ]*\)/init .*|\1|p' \
+      "$esp/loader/entries/$default" 2>/dev/null || true)
+    if [ -n "$system" ] && [ -e "$system/specialisation/eac" ]; then
+      eac=$(${pkgs.coreutils}/bin/readlink -f "$system/specialisation/eac")
+      eac_entry=$(${pkgs.gnugrep}/bin/grep -l "^options init=$eac/init " "$esp"/loader/entries/*.conf \
+        | ${pkgs.coreutils}/bin/head -n 1 || true)
+      if [ -n "$eac_entry" ]; then
+        ${pkgs.gnused}/bin/sed -i "s|^default .*|default ''${eac_entry##*/}|" "$esp/loader/loader.conf"
+      fi
+    fi
   '';
 
 
