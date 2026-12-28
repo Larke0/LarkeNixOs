@@ -1,7 +1,8 @@
 # Final Fantasy XIV:
 #   "ffxiv"          opens XIVLauncher, or starts the game directly with --play
 #   "ffxiv-reshade"  installs ReShade again. Presets are up to you
-#   "ffxiv-fsr4"     sets up FSR 4 (OptiScaler) again, or --remove turns it off
+#   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton (needed for
+#                    FSR 4 with OptiScaler, which is installed by hand), or --remove undoes it
 { config, osConfig, pkgs, ... }:
 
 let
@@ -11,7 +12,7 @@ let
     text = builtins.readFile ../scripts/ffxiv-reshade.sh;
   };
 
-  # FSR 4 needs Proton's wine, DXVK and vkd3d-proton (from Chaotic-Nyx)
+  # Proton (from Chaotic-Nyx): OptiScaler's FSR 4 needs its wine, DXVK and vkd3d-proton
   proton = pkgs.proton-cachyos-bin.steamcompattool;
   # Proton's wine set up for XIVLauncher on NixOS: see the script
   wineWrapper = pkgs.writeShellApplication {
@@ -32,29 +33,29 @@ let
     ln -s ${proton}/files/bin/wineserver $out/bin/wineserver
   '';
   # A path that stays the same across rebuilds, for launcher.ini
-  xivWinePath = "${config.xdg.dataHome}/ffxiv-fsr4/wine";
+  xivWinePath = "${config.xdg.dataHome}/ffxiv-proton/wine";
 
-  fsr4 = pkgs.writeShellApplication {
-    name = "ffxiv-fsr4";
-    runtimeInputs = with pkgs; [ coreutils diffutils findutils gnugrep gnused procps unzip xdg-user-dirs ];
+  protonSetup = pkgs.writeShellApplication {
+    name = "ffxiv-proton";
+    runtimeInputs = with pkgs; [ coreutils diffutils findutils gnugrep gnused procps ];
     runtimeEnv = {
       PROTON = "${proton}";
       XIV_WINE = xivWinePath;
     };
-    text = builtins.readFile ../scripts/ffxiv-fsr4.sh;
+    text = builtins.readFile ../scripts/ffxiv-proton.sh;
   };
 
   # XIVLauncher.Core, Steam and kitty come from the system's PATH
   ffxiv = pkgs.writeShellApplication {
     name = "ffxiv";
-    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade fsr4 util-linux ];
+    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade protonSetup util-linux ];
     text = builtins.readFile ../scripts/ffxiv.sh;
   };
 in
 {
-  home.packages = [ ffxiv reshade fsr4 ];
+  home.packages = [ ffxiv reshade protonSetup ];
 
-  xdg.dataFile."ffxiv-fsr4/wine".source = xivWine;
+  xdg.dataFile."ffxiv-proton/wine".source = xivWine;
 
   xdg.desktopEntries.ffxiv = {
     name = "Final Fantasy XIV";

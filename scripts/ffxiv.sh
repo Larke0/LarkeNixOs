@@ -1,6 +1,6 @@
 # Opens XIVLauncher, or with --play logs in and starts Final Fantasy XIV directly.
 # Before that, it installs or updates ReShade with ffxiv-reshade and sets up or repairs
-# FSR 4 with ffxiv-fsr4, each in a terminal when needed, and opens Steam if the account
+# Proton with ffxiv-proton, each in a terminal when needed, and opens Steam if the account
 # needs it.
 
 xl=$HOME/.xlcore
@@ -139,17 +139,17 @@ run_reshade() {
     fi' _ "$1" "${command[@]}" || true
 }
 
-# Shows ffxiv-fsr4 in a terminal, with what it has to fix. If it fails, the game still starts
-run_fsr4() {
+# Shows ffxiv-proton in a terminal, with what it has to fix. If it fails, the game still starts
+run_proton() {
   if [ -t 1 ]; then
-    echo "FSR 4: $1"
-    ffxiv-fsr4 || echo "FSR 4 setup failed, starting without it"
+    echo "Proton: $1"
+    ffxiv-proton || echo "Proton setup failed, starting anyway"
     return 0
   fi
   # shellcheck disable=SC2016
-  kitty --title "FSR 4 for Final Fantasy XIV" bash -c '
-    echo "FSR 4: $1"; echo
-    if ffxiv-fsr4; then sleep 3; else
+  kitty --title "Proton for Final Fantasy XIV" bash -c '
+    echo "Proton: $1"; echo
+    if ffxiv-proton; then sleep 3; else
       echo; read -rp "That failed. Press Enter to continue anyway "
     fi' _ "$1" || true
 }
@@ -161,8 +161,8 @@ if running; then
 elif downloaded; then
   needs=$(reshade_needs)
   [ -z "$needs" ] || run_reshade "$needs"
-  needs=$(ffxiv-fsr4 --check)
-  [ -z "$needs" ] || run_fsr4 "$needs"
+  needs=$(ffxiv-proton --check)
+  [ -z "$needs" ] || run_proton "$needs"
 fi
 
 if $play && ! downloaded; then
