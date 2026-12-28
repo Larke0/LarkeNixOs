@@ -24,7 +24,8 @@ in
     };
     sleepAction = lib.mkOption {
       type = lib.types.str;
-      default = "suspendThenHibernate";
+      # Only suspend: kohaku has no swap to hibernate to
+      default = "suspend";
       description = "How the machine sleeps when idle.";
     };
   };

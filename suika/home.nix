@@ -3,6 +3,9 @@
 
 {
   caelestiaHost = {
+    # Has a swapfile to hibernate to (the eac entry only suspends)
+    sleepAction = "suspendThenHibernate";
+
     statusIcons = [ { id = "battery"; enabled = true; } ];
 
     # Only show the NVIDIA GPU in the game overlay, not the Intel one

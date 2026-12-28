@@ -106,8 +106,10 @@
   # leave Hyprland's picture frozen after resume. The screen is wired to the
   # Intel GPU, so only tell the driver to suspend. Resume needs no change: it
   # only switches back if the suspend script switched away.
-  systemd.services.nvidia-hibernate.serviceConfig.ExecStart = lib.mkForce
-    "${pkgs.runtimeShell} -c 'echo hibernate > /proc/driver/nvidia/suspend'";
+  systemd.services.nvidia-hibernate = lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) {
+    serviceConfig.ExecStart = lib.mkForce
+      "${pkgs.runtimeShell} -c 'echo hibernate > /proc/driver/nvidia/suspend'";
+  };
   systemd.services.nvidia-suspend = lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) {
     serviceConfig.ExecStart = lib.mkForce
       "${pkgs.runtimeShell} -c 'echo suspend > /proc/driver/nvidia/suspend'";
