@@ -15,6 +15,7 @@
         ../modules/caelestia-mangohud.patch
         ../modules/caelestia-notifications.patch # System notifications as toasts
         ../modules/caelestia-battery-wallpaper.patch # Pause video wallpapers on battery
+        ../modules/caelestia-brightness.patch # Notice brightness changes made by keybinds
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do

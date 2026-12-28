@@ -164,13 +164,14 @@ local hardware_keys = {
 		opts = { repeating = true, locked = true },
 	},
 	{
+		-- -n960: never below 1% of the laptop screen (96000), as 0 turns it off
 		key = "XF86MonBrightnessUp",
-		cmd = "brightnessctl -e4 -n2 set 5%+",
+		cmd = "brightnessctl -e4 -n960 set 5%+",
 		opts = { repeating = true, locked = true },
 	},
 	{
 		key = "XF86MonBrightnessDown",
-		cmd = "brightnessctl -e4 -n2 set 5%-",
+		cmd = "brightnessctl -e4 -n960 set 5%-",
 		opts = { repeating = true, locked = true },
 	},
 	{

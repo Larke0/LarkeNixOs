@@ -1,0 +1,74 @@
+--- a/services/Brightness.qml
++++ b/services/Brightness.qml
+@@ -20,6 +20,8 @@
+     }
+     readonly property list<Monitor> monitors: variants.instances
+     property bool appleDisplayPresent: false
++    property string backlightPath: ""
++    property int backlightMax: 0
+ 
+     function getMonitorForScreen(screen: ShellScreen): var {
+         return monitors.find(m => m.modelData === screen);
+@@ -82,6 +84,21 @@
+     }
+ 
+     Process {
++        running: true
++        command: ["brightnessctl", "-m", "-c", "backlight"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                // name,class,current,percent,max
++                const info = text.trim().split("\n")[0].split(",");
++                if (info.length < 5)
++                    return;
++                root.backlightMax = parseInt(info[4], 10);
++                root.backlightPath = `/sys/class/backlight/${info[0]}/brightness`;
++            }
++        }
++    }
++
++    Process {
+         id: ddcProc
+ 
+         command: ["ddcutil", "detect", "--brief"]
+@@ -197,8 +214,31 @@
+             }
+         }
+ 
++        // Follow changes made outside the shell, such as brightnessctl in a keybind
++        readonly property FileView backlight: FileView {
++            path: monitor.isDdc || monitor.isAppleDisplay ? "" : root.backlightPath
++            watchChanges: true
++            printErrors: false
++            onFileChanged: reload()
++            onLoaded: {
++                const value = parseInt(text(), 10) / root.backlightMax;
++                if (monitor.settle.running || !isFinite(value))
++                    return;
++                if (Math.round(value * 100) !== Math.round(monitor.brightness * 100))
++                    monitor.brightness = value;
++            }
++        }
++
++        // The shell's own changes arrive late, and would pull the slider back while dragging
++        readonly property Timer settle: Timer {
++            interval: 300
++            onTriggered: monitor.backlight.reload()
++        }
++
+         function setBrightness(value: real): void {
+-            value = Math.max(0, Math.min(1, value));
++            // 0 turns a laptop's backlight off, but is only the dimmest setting on other displays
++            const min = isDdc || isAppleDisplay || root.backlightPath === "" ? 0 : 0.01;
++            value = Math.max(min, Math.min(1, value));
+             const rounded = Math.round(value * 100);
+             if (Math.round(brightness * 100) === rounded)
+                 return;
+@@ -209,6 +249,7 @@
+             }
+ 
+             brightness = value;
++            settle.restart();
+ 
+             if (isAppleDisplay)
+                 Quickshell.execDetached(["asdbctl", "set", rounded]);
