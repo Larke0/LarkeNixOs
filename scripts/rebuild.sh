@@ -50,8 +50,22 @@ if [ "${1:-}" = __root ]; then
     cat "$new_lock" > "$flake/flake.lock"
   fi
 
+  # "switch --specialisation X" would also make X the default boot entry. Install
+  # the main system as the default instead, then switch to X only for now.
+  special='' args=()
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --specialisation) special=$2; shift 2 ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  if [ -n "$special" ] && [ "${args[0]}" = switch ]; then args[0]=boot; fi
+
   echo "@@ Building"
-  nixos-rebuild "$@"
+  nixos-rebuild "${args[@]}"
+  if [ -n "$special" ]; then
+    "$profile/specialisation/$special/bin/switch-to-configuration" test
+  fi
   # shellcheck disable=SC2034
   finished=1
   exit 0
@@ -93,7 +107,8 @@ fi
 
 command=(switch --flake "$flake#$(uname -n)" --fallback)
 [ "$undo" = 1 ] && command=(switch --rollback)
-# Stay on the "eac" boot entry if it's the one running
+# Stay on the "eac" boot entry if it's the one running. Only until the next
+# restart: the normal entry stays the default (see __root above).
 special=''
 if [[ $(uname -r) == *-eac ]]; then
   special=eac
