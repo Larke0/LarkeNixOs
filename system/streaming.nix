@@ -78,12 +78,43 @@ let
     exit 1
   '';
 
+  # Unlocks the running GNOME Keyring's login keyring with the password on stdin.
+  # "gnome-keyring-daemon --unlock" can't: it starts a new daemon instead.
+  unlock-keyring = pkgs.writeScript "unlock-keyring" ''
+    #!${pkgs.python3.withPackages (ps: [ ps.dbus-python ])}/bin/python3
+    import sys
+    import dbus
+
+    password = sys.stdin.buffer.readline().rstrip(b"\n")
+    bus = dbus.SessionBus()
+    service = bus.get_object("org.freedesktop.secrets", "/org/freedesktop/secrets")
+    login = "/org/freedesktop/secrets/collection/login"
+
+    def locked():
+        return bool(bus.get_object("org.freedesktop.secrets", login).Get(
+            "org.freedesktop.Secret.Collection", "Locked",
+            dbus_interface="org.freedesktop.DBus.Properties"))
+
+    if not locked():
+        sys.exit(0)
+
+    # "plain": the secret isn't encrypted on the bus, which only this user can use
+    _, session = dbus.Interface(service, "org.freedesktop.Secret.Service").OpenSession(
+        "plain", dbus.String("", variant_level=1))
+    try:
+        dbus.Interface(service, "org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface") \
+            .UnlockWithMasterPassword(login, (session, dbus.ByteArray(b""), dbus.ByteArray(password), "text/plain"))
+    except dbus.DBusException:
+        pass
+    sys.exit(1 if locked() else 0)
+  '';
+
   # Logs in once from SDDM over SSH, so Sunshine starts: a temporary autologin
   # file, which is deleted right after. The password also unlocks GNOME Keyring,
   # which an autologin can't do by itself. Then it locks the screen right away:
   # unlock it through Moonlight. The password is never put on a command line
   # (printf is a builtin) or logged: it only goes through pipes to sudo and
-  # gnome-keyring-daemon, and isn't exported.
+  # unlock-keyring, and isn't exported.
   #   remote-login            asks for the password and logs in
   #   remote-login --no-lock  same, but leaves the screen unlocked
   #   remote-login --status   exits 0 if already logged in
@@ -169,8 +200,11 @@ let
       fi
     fi
 
-    if wait_for 30 pgrep -u "$me" -x gnome-keyring-d &&
-       printf '%s' "$pw" | gnome-keyring-daemon --unlock >/dev/null 2>&1; then
+    unlock_keyring() {
+      printf '%s\n' "$pw" |
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus" ${unlock-keyring}
+    }
+    if wait_for 30 unlock_keyring; then
       say ok "Keyring unlocked"
     else
       say warn "Couldn't unlock the keyring, it may ask for the password later"
