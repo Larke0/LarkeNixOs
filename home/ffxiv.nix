@@ -6,7 +6,7 @@
 let
   reshade = pkgs.writeShellApplication {
     name = "ffxiv-reshade";
-    runtimeInputs = with pkgs; [ coreutils curl diffutils gnugrep gnutar gzip p7zip procps ];
+    runtimeInputs = with pkgs; [ coreutils curl diffutils gnugrep gnutar gzip _7zz procps ];
     text = builtins.readFile ../scripts/ffxiv-reshade.sh;
   };
 

@@ -58,7 +58,7 @@ if [ "$action" = update ] || [ ! -e "$cache/ReShade64.dll" ]; then
   [ -n "$setup" ] || fail "couldn't find the download on reshade.me"
   echo "Downloading $setup"
   curl -fsSL -o "$work/setup.exe" "https://reshade.me/downloads/$setup"
-  7z e -y -o"$work" "$work/setup.exe" ReShade64.dll >/dev/null
+  7zz e -y -o"$work" "$work/setup.exe" ReShade64.dll >/dev/null
   [ -s "$work/ReShade64.dll" ] || fail "ReShade64.dll isn't in $setup"
   mv "$work/ReShade64.dll" "$cache/"
 fi

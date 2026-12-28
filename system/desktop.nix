@@ -68,6 +68,9 @@
   security.pam.services.sddm.enableGnomeKeyring = true;
   security.pam.services.sddm-autologin.enableGnomeKeyring = true;
 
+  security.pam.services.hyprlock = { };
+  security.pam.services.quickshell = { };
+
   services.gvfs.enable = true;
 
   security.polkit.extraConfig = ''

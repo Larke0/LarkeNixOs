@@ -216,14 +216,7 @@
         config.boot.initrd.availableKernelModules
     );
 
-    boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor (
-      pkgs.linux_cachyos-eac-bin.overrideAttrs (old: {
-        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.kmod ];
-        postInstall = (old.postInstall or "") + ''
-          depmod -b "$out" ${old.passthru.modDirVersion}
-        '';
-      })
-    ));
+    boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
   };
 }
 
