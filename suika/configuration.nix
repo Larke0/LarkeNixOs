@@ -106,14 +106,33 @@
   # leave Hyprland's picture frozen after resume. The screen is wired to the
   # Intel GPU, so only tell the driver to suspend. Resume needs no change: it
   # only switches back if the suspend script switched away.
-  systemd.services.nvidia-suspend.serviceConfig.ExecStart = lib.mkForce
-    "${pkgs.runtimeShell} -c 'echo suspend > /proc/driver/nvidia/suspend'";
   systemd.services.nvidia-hibernate.serviceConfig.ExecStart = lib.mkForce
     "${pkgs.runtimeShell} -c 'echo hibernate > /proc/driver/nvidia/suspend'";
+  systemd.services.nvidia-suspend = lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) {
+    serviceConfig.ExecStart = lib.mkForce
+      "${pkgs.runtimeShell} -c 'echo suspend > /proc/driver/nvidia/suspend'";
+    # Also before suspend-then-hibernate, see below
+    before = [ "systemd-suspend-then-hibernate.service" ];
+    requiredBy = [ "systemd-suspend-then-hibernate.service" ];
+  };
 
-  # Closing the lid hibernates, except with an external monitor connected.
-  # home.nix uses the same action when idle.
-  services.logind.settings.Login.HandleLidSwitch = "hibernate";
+  # Closing the lid suspends, then hibernates if it's still closed after 5
+  # minutes. Nothing happens with an external monitor connected. When idle, it
+  # hibernates straight away: see home.nix.
+  services.logind.settings.Login.HandleLidSwitch = "suspend-then-hibernate";
+  systemd.sleep.settings.Sleep.HibernateDelaySec = "5min";
+
+  # NixOS only tells the NVIDIA driver about plain suspend and hibernate, and
+  # without that it refuses to sleep. The services cover the first suspend and
+  # the final resume, and NVIDIA's own script the switch to hibernation between.
+  # The open driver on the eac entry handles sleep by itself.
+  systemd.services.nvidia-resume = lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) {
+    after = [ "systemd-suspend-then-hibernate.service" ];
+    requiredBy = [ "systemd-suspend-then-hibernate.service" ];
+  };
+  environment.etc."systemd/system-sleep/nvidia" = lib.mkIf (!config.hardware.nvidia.powerManagement.kernelSuspendNotifier) {
+    source = "${config.hardware.nvidia.package.out}/lib/systemd/system-sleep/nvidia";
+  };
 
   # Do not retry the phone webcam forever in the background. When needed:
   #   systemctl --user start phone-webcam
@@ -190,6 +209,7 @@
 
     # Kernels locked down by Secure Boot refuse to hibernate
     services.logind.settings.Login.HandleLidSwitch = lib.mkForce "suspend";
+    home-manager.users.larke.caelestiaHost.sleepAction = lib.mkForce "suspend";
 
     # Only signed modules can load, so use the signed open NVIDIA driver.
     # v4l2loopback is already built into this kernel's module set.

@@ -3,9 +3,8 @@
 
 {
   caelestiaHost = {
-    # Same as closing the lid: "hibernate", or "suspend" on the eac entry.
-    # The NVIDIA driver is not set up for suspend-then-hibernate, so that fails
-    sleepAction = osConfig.services.logind.settings.Login.HandleLidSwitch;
+    # When idle. The eac entry suspends instead: see configuration.nix
+    sleepAction = "hibernate";
 
     statusIcons = [ { id = "battery"; enabled = true; } ];
 
