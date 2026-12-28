@@ -145,12 +145,12 @@ hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 local hardware_keys = {
 	{
 		key = "XF86AudioRaiseVolume",
-		cmd = "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+",
+		cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 && wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+",
 		opts = { repeating = true },
 	},
 	{
 		key = "XF86AudioLowerVolume",
-		cmd = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
+		cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 && wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
 		opts = { repeating = true },
 	},
 	{

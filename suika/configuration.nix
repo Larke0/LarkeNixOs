@@ -56,8 +56,8 @@
       CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
       CPU_SCALING_GOVERNOR_ON_AC = "performance";
 
-      # Turbo
-      CPU_BOOST_ON_BAT = 0;
+      # Turbo. On battery it is allowed for short bursts, but capped below
+      CPU_BOOST_ON_BAT = 1;
       CPU_BOOST_ON_AC = 1;
       CPU_HWP_DYN_BOOST_ON_BAT = 0;
       CPU_HWP_DYN_BOOST_ON_AC = 1;
@@ -65,8 +65,11 @@
       # The limit can stay at the base clock (3.1 GHz) after boot, so ask for full turbo
       CPU_SCALING_MIN_FREQ_ON_AC = 400000;
       CPU_SCALING_MAX_FREQ_ON_AC = 4400000;
+      # On battery, skip the last and least efficient 600 MHz
+      CPU_SCALING_MIN_FREQ_ON_BAT = 400000;
+      CPU_SCALING_MAX_FREQ_ON_BAT = 3800000;
 
-      CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
+      CPU_ENERGY_PERF_POLICY_ON_BAT = "balance_power";
       CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
 
       PLATFORM_PROFILE_ON_BAT = "low-power";
