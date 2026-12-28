@@ -42,9 +42,8 @@
       allowDiscards = true;
   };
 
-  swapDevices =
-    [ { device = "/dev/disk/by-uuid/fc73e251-b36c-4870-9c64-a409d96befd5"; }
-    ];
+  # The old swap partition (nvme0n1p2) is not encrypted, so it's unused.
+  # The swapfile is in configuration.nix.
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;

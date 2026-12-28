@@ -3,15 +3,16 @@
 
 {
   caelestiaHost = {
+    # Same as closing the lid: "hibernate", or "suspend" on the eac entry.
     # The NVIDIA driver is not set up for suspend-then-hibernate, so that fails
-    sleepAction = "suspend";
+    sleepAction = osConfig.services.logind.settings.Login.HandleLidSwitch;
 
     statusIcons = [ { id = "battery"; enabled = true; } ];
 
     # Only show the NVIDIA GPU in the game overlay, not the Intel one
     mangohudGpu = "0000:01:00.0";
 
-    # Suspend after 15 minutes on battery. When plugged in, only the shared
+    # Sleep after 15 minutes on battery. When plugged in, only the shared
     # 75-minute timeout applies.
     idleTimeouts = [
       {

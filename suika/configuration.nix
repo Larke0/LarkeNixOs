@@ -108,12 +108,23 @@
   # only switches back if the suspend script switched away.
   systemd.services.nvidia-suspend.serviceConfig.ExecStart = lib.mkForce
     "${pkgs.runtimeShell} -c 'echo suspend > /proc/driver/nvidia/suspend'";
+  systemd.services.nvidia-hibernate.serviceConfig.ExecStart = lib.mkForce
+    "${pkgs.runtimeShell} -c 'echo hibernate > /proc/driver/nvidia/suspend'";
+
+  # Closing the lid hibernates, except with an external monitor connected.
+  # home.nix uses the same action when idle.
+  services.logind.settings.Login.HandleLidSwitch = "hibernate";
 
   # Do not retry the phone webcam forever in the background. When needed:
   #   systemctl --user start phone-webcam
   systemd.user.services.phone-webcam.wantedBy = lib.mkForce [ ];
 
-  # Swap
+  # Swap. Hibernation saves memory to the swapfile, including the disk's
+  # encryption key, so it has to stay on the encrypted disk. /swap is its own
+  # btrfs subvolume, which keeps the file out of snapshots of the main one.
+  # systemd remembers where the file is, so no resume settings are needed.
+  swapDevices = [ { device = "/swap/swapfile"; size = 12 * 1024; } ];
+
   zramSwap = {
     enable = true;
     algorithm = "zstd";
@@ -176,6 +187,9 @@
     normalInitrdModules = config.boot.initrd.availableKernelModules;
   in { config, pkgs, lib, ... }: {
     boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
+
+    # Kernels locked down by Secure Boot refuse to hibernate
+    services.logind.settings.Login.HandleLidSwitch = lib.mkForce "suspend";
 
     # Only signed modules can load, so use the signed open NVIDIA driver.
     # v4l2loopback is already built into this kernel's module set.
