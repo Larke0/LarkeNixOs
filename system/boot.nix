@@ -17,9 +17,10 @@
 
   # Configure virtual device creation
   # exclusive_caps=1 ensures Chromium/Firefox/Discord pick it up cleanly
+  # video_nr=10: always /dev/video10, so it never swaps numbers with real cameras
   boot.extraModprobeConfig = ''
     softdep uvcvideo pre: snd_usb_audio
-    options v4l2loopback exclusive_caps=1 card_label="Galaxy S24 Webcam"
+    options v4l2loopback exclusive_caps=1 video_nr=10 card_label="Galaxy S24 Webcam"
   '';
 
   boot.plymouth = {

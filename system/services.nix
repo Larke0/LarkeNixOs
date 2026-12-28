@@ -9,7 +9,7 @@
     after = [ "network.target" ];
     
     serviceConfig = {
-      ExecStart = "${pkgs.ffmpeg}/bin/ffmpeg -i http://192.168.15.13:8080/video -vf format=yuv420p -f rawvideo -pix_fmt yuv420p -f v4l2 /dev/video0";
+      ExecStart = "${pkgs.ffmpeg}/bin/ffmpeg -i http://192.168.15.13:8080/video -vf format=yuv420p -f rawvideo -pix_fmt yuv420p -f v4l2 /dev/video10"; # video_nr in boot.nix
       Restart = "always";
       RestartSec = "5s";
     };
