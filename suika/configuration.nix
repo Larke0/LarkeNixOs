@@ -118,14 +118,20 @@
     requiredBy = [ "systemd-suspend-then-hibernate.service" ];
   };
 
-  # Closing the lid suspends, then hibernates if it's still closed after 5
+  # Closing the lid suspends, then hibernates if it's still closed after 15
   # minutes. Nothing happens with an external monitor connected.
   services.logind.settings.Login.HandleLidSwitch = "suspend-then-hibernate";
-  systemd.sleep.settings.Sleep.HibernateDelaySec = "5min";
+  systemd.sleep.settings.Sleep = {
+    HibernateDelaySec = "15min";
+    # For plain suspend, like the power button. Without this it would keep using
+    # the mode of the last sleep, which hibernate-delay below sets to s2idle.
+    MemorySleepMode = "deep";
+  };
 
-  # Caelestia does the same when idle, but when plugged in it hibernates 45
-  # minutes after suspending. systemd only has one delay, so this sets it just
-  # before each sleep. If it fails, the 5 minutes above apply.
+  # Caelestia does the same when idle, but hibernates 5 minutes after suspending
+  # on battery, 45 when plugged in. systemd only has one delay, so this sets it
+  # just before each sleep, and removes it afterwards. If it fails, the settings
+  # above apply.
   # It also picks the light sleep mode (s2idle). In the default one (deep), the
   # firmware takes about 10 seconds to wake up. s2idle uses more battery, so
   # plain suspend, which never hibernates, stays on deep.
@@ -134,7 +140,12 @@
     wantedBy = [ "systemd-suspend-then-hibernate.service" ];
     before = [ "systemd-suspend-then-hibernate.service" ];
     path = [ config.systemd.package ];
-    serviceConfig.Type = "oneshot";
+    unitConfig.StopWhenUnneeded = true;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    preStop = "rm -f /run/systemd/sleep.conf.d/delay.conf";
     script = ''
       dir=''${CONF_DIR:-/run/systemd/sleep.conf.d}
       rm -f "$dir/delay.conf"
@@ -144,7 +155,7 @@
       }
       # "Docked" includes having an external monitor, where the lid doesn't count
       if [ "$(logind LidClosed)" = "b true" ] && [ "$(logind Docked)" = "b false" ]; then
-        delay=5min
+        delay=15min
       elif [ "$(logind OnExternalPower)" = "b true" ]; then
         delay=45min
       else
