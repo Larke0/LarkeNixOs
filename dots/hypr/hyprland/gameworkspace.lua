@@ -160,6 +160,23 @@ remember(hl.get_active_workspace())
 -- usual one is GAMES_STYLE. Hyprland sends workspace.active after a switch has
 -- started, so the switch away still uses it.
 local leaving_style = false
+-- Set while SUPER + ALT + G has the workspace switch animation off
+local switch_paused = false
+
+-- Sets the workspaces animation from leaving_style and switch_paused
+local function apply_workspace_animation()
+	local spec = {}
+	for key, value in pairs(looks.workspaces) do
+		spec[key] = value
+	end
+	if leaving_style then
+		spec.style = GAMES_STYLE
+	end
+	if switch_paused then
+		spec.enabled = false
+	end
+	hl.animation(spec)
+end
 
 -- monitor: the one to check, nil for the focused one. Hyprland sends
 -- monitor.focused before it has that monitor as focused, so that event passes it.
@@ -171,14 +188,7 @@ local function update_style(monitor)
 		return
 	end
 	leaving_style = on_games
-	local spec = {}
-	for key, value in pairs(looks.workspaces) do
-		spec[key] = value
-	end
-	if on_games then
-		spec.style = GAMES_STYLE
-	end
-	hl.animation(spec)
+	apply_workspace_animation()
 end
 
 hl.on("workspace.active", function()
@@ -224,32 +234,32 @@ local function toggle_games()
 	end
 end
 
--- Runs fn with every animation off. Hyprland skips running animations to their
--- end only on its next frame, and fullscreen changes wait for the window to
--- resize, so they stay off for NO_ANIM_MS afterwards.
-local NO_ANIM_MS = 300
-local anim_timer, anim_enabled
+-- Runs fn with the workspace switch animation off. Window animations, such as
+-- going fullscreen, still play. Hyprland skips a running animation to its end
+-- only on its next frame, so it stays off for NO_SWITCH_ANIM_MS afterwards.
+local NO_SWITCH_ANIM_MS = 150
+local switch_timer
 
-local function without_animations(fn)
-	if anim_timer then
-		anim_timer:set_enabled(false)
-	else
-		anim_enabled = hl.get_config("animations.enabled")
+local function without_switch_animation(fn)
+	if switch_timer then
+		switch_timer:set_enabled(false)
 	end
-	hl.config({ animations = { enabled = false } })
+	switch_paused = true
+	apply_workspace_animation()
 	local ok, err = pcall(fn)
-	anim_timer = hl.timer(function()
-		anim_timer = nil
-		hl.config({ animations = { enabled = anim_enabled } })
-	end, { timeout = NO_ANIM_MS, type = "oneshot" })
+	switch_timer = hl.timer(function()
+		switch_timer = nil
+		switch_paused = false
+		apply_workspace_animation()
+	end, { timeout = NO_SWITCH_ANIM_MS, type = "oneshot" })
 	if not ok then
 		error(err, 0)
 	end
 end
 
 -- SUPER + ALT + G: add the focused window to the games workspace, swap it with
--- the game that's there, or take it out. Without animations, because the window
--- moving and changing fullscreen at once flickers.
+-- the game that's there, or take it out. Without the workspace switch animation,
+-- because the window moving while the workspace slides flickers.
 local function edit_games()
 	local win = hl.get_active_window()
 	if not win then
@@ -407,5 +417,5 @@ end)
 
 hl.bind("SUPER + H", toggle_heroic)
 hl.bind("SUPER + ALT + G", function()
-	without_animations(edit_games)
+	without_switch_animation(edit_games)
 end)
