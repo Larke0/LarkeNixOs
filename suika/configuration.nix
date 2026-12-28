@@ -126,6 +126,9 @@
   # Caelestia does the same when idle, but hibernates later: 15 minutes after
   # suspending on battery, 45 when plugged in. systemd only has one delay, so
   # this sets it just before each sleep. If it fails, the 5 minutes above apply.
+  # It also picks the light sleep mode (s2idle). In the default one (deep), the
+  # firmware takes about 10 seconds to wake up. s2idle uses more battery, so
+  # plain suspend, which never hibernates, stays on deep.
   systemd.services.hibernate-delay = {
     description = "Choose how long to suspend before hibernating";
     wantedBy = [ "systemd-suspend-then-hibernate.service" ];
@@ -148,7 +151,7 @@
         delay=15min
       fi
       mkdir -p "$dir"
-      printf '[Sleep]\nHibernateDelaySec=%s\n' "$delay" > "$dir/delay.conf"
+      printf '[Sleep]\nHibernateDelaySec=%s\nMemorySleepMode=s2idle\n' "$delay" > "$dir/delay.conf"
       echo "Hibernating after $delay"
     '';
   };
