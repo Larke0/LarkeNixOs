@@ -123,9 +123,9 @@
   services.logind.settings.Login.HandleLidSwitch = "suspend-then-hibernate";
   systemd.sleep.settings.Sleep.HibernateDelaySec = "5min";
 
-  # Caelestia does the same when idle, but hibernates later: 15 minutes after
-  # suspending on battery, 45 when plugged in. systemd only has one delay, so
-  # this sets it just before each sleep. If it fails, the 5 minutes above apply.
+  # Caelestia does the same when idle, but when plugged in it hibernates 45
+  # minutes after suspending. systemd only has one delay, so this sets it just
+  # before each sleep. If it fails, the 5 minutes above apply.
   # It also picks the light sleep mode (s2idle). In the default one (deep), the
   # firmware takes about 10 seconds to wake up. s2idle uses more battery, so
   # plain suspend, which never hibernates, stays on deep.
@@ -148,7 +148,7 @@
       elif [ "$(logind OnExternalPower)" = "b true" ]; then
         delay=45min
       else
-        delay=15min
+        delay=5min
       fi
       mkdir -p "$dir"
       printf '[Sleep]\nHibernateDelaySec=%s\nMemorySleepMode=s2idle\n' "$delay" > "$dir/delay.conf"
