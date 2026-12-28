@@ -71,7 +71,7 @@
         tray = {
           background = false;
           compact = false;
-          hiddenIcons = [ "gpu-screen-recorder-ui" ];
+          hiddenIcons = [ "gpu-screen-recorder-ui" "Sunshine" ]; # Sunshine still sends its notifications, as toasts
           recolour = false;
         };
         workspaces.shown = 5;

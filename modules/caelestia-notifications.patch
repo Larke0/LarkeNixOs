@@ -1,11 +1,11 @@
 --- a/services/Notifs.qml
 +++ b/services/Notifs.qml
-@@ -19,6 +19,23 @@
+@@ -19,6 +19,33 @@
      readonly property alias list: store.notifs
      readonly property alias groups: store.groups
  
 +    // Shows notifications from these programs as toasts, unless they have buttons
-+    readonly property list<string> toastApps: ["Hyprland", "Controller", "NixOS", "system-notify", "blueman"]
++    readonly property list<string> toastApps: ["Hyprland", "Controller", "NixOS", "system-notify", "blueman", "Sunshine"]
 +
 +    function showAsToast(notif: Notification): bool {
 +        if (!toastApps.includes(notif.appName) || notif.actions.length > 0 || !shouldShowPopup())
@@ -17,6 +17,16 @@
 +        const name = (notif.appIcon || notif.image).replace("image://icon/", "");
 +        const icon = /^[a-z0-9_]+$/.test(name) ? name : critical || warning ? "warning" : "info";
 +        const type = critical ? Toast.Error : warning ? Toast.Warning : Toast.Info;
++
++        // Sunshine (game streaming) sends a picture instead of an icon, and asks
++        // to click its pairing notification, which a toast can't do
++        if (notif.appName === "Sunshine") {
++            const pairing = notif.summary.includes("Pairing");
++            Toaster.toast(notif.summary, pairing ? "Enter the PIN at https://localhost:47990/pin" : notif.body,
++                pairing ? "link" : "cast", Toast.Info, pairing ? 15000 : 5000);
++            return true;
++        }
++
 +        Toaster.toast(notif.summary, notif.body.replace(/<[^>]*>/g, ""), icon, type, critical || warning ? 10000 : 5000);
 +        return true;
 +    }
@@ -24,7 +34,7 @@
      function hasFullscreen(): bool {
          for (const monitor of Hypr.monitors.values) {
              if (monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1))
-@@ -61,7 +78,10 @@
+@@ -61,7 +88,10 @@
          persistenceSupported: true
          extraHints: ["x-caelestia-actions"]
  
