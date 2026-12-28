@@ -224,8 +224,32 @@ local function toggle_games()
 	end
 end
 
+-- Runs fn with every animation off. Hyprland skips running animations to their
+-- end only on its next frame, and fullscreen changes wait for the window to
+-- resize, so they stay off for NO_ANIM_MS afterwards.
+local NO_ANIM_MS = 300
+local anim_timer, anim_enabled
+
+local function without_animations(fn)
+	if anim_timer then
+		anim_timer:set_enabled(false)
+	else
+		anim_enabled = hl.get_config("animations.enabled")
+	end
+	hl.config({ animations = { enabled = false } })
+	local ok, err = pcall(fn)
+	anim_timer = hl.timer(function()
+		anim_timer = nil
+		hl.config({ animations = { enabled = anim_enabled } })
+	end, { timeout = NO_ANIM_MS, type = "oneshot" })
+	if not ok then
+		error(err, 0)
+	end
+end
+
 -- SUPER + ALT + G: add the focused window to the games workspace, swap it with
--- the game that's there, or take it out
+-- the game that's there, or take it out. Without animations, because the window
+-- moving and changing fullscreen at once flickers.
 local function edit_games()
 	local win = hl.get_active_window()
 	if not win then
@@ -382,4 +406,6 @@ hl.bind("SUPER + G", function()
 end)
 
 hl.bind("SUPER + H", toggle_heroic)
-hl.bind("SUPER + ALT + G", edit_games)
+hl.bind("SUPER + ALT + G", function()
+	without_animations(edit_games)
+end)
