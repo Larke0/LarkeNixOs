@@ -80,7 +80,9 @@ hl.animation({ leaf = "fadeDim", enabled = true, speed = 4, bezier = "smoothIn" 
 hl.animation({ leaf = "fadeDpms", enabled = true, speed = 4, bezier = "smoothIn" })
 
 -- Workspaces (Using the specific 'spring' key)
-hl.animation({ leaf = "workspaces", enabled = true, speed = 10, spring = "spring_workspace", style = "slidevert" })
+-- gameworkspace.lua switches to and from games with another style, then sets this back
+local WORKSPACES = { leaf = "workspaces", enabled = true, speed = 10, spring = "spring_workspace", style = "slidevert" }
+hl.animation(WORKSPACES)
 hl.animation({
 	leaf = "specialWorkspace",
 	enabled = true,
@@ -89,3 +91,5 @@ hl.animation({
 	style = "slidefadevert 30%",
 })
 hl.animation({ leaf = "monitorAdded", enabled = true, speed = 5, bezier = "smoothIn" })
+
+return { workspaces = WORKSPACES }

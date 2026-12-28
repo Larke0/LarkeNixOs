@@ -5,6 +5,7 @@
 -- SUPER + ALT + G edits that list.
 
 local workspaces = require("hyprland/workspaces")
+local looks = require("hyprland/looks")
 
 local STATE_DIR = os.getenv("HOME") .. "/.local/state/hypr"
 local STATE_FILE = STATE_DIR .. "/games.tsv"
@@ -13,6 +14,8 @@ local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
 -- The variable makes MangoHud load in its games
 local HEROIC_LAUNCH = "MANGOHUD=1 heroic"
 local HOLD_MS = 500
+-- SUPER + G switches with this instead of the usual workspace animation
+local GAMES_STYLE = "fade"
 
 for _, name in ipairs({ GAMES, HEROIC }) do
 	-- monitor1 comes from custom/hyprland.lua, on machines with more than one
@@ -163,17 +166,35 @@ local function show_games()
 	end
 end
 
+-- Runs fn with the workspaces animation set to GAMES_STYLE. Hyprland only reads
+-- the style when a switch starts, so setting it back right away is fine.
+local function with_games_style(fn)
+	local spec = {}
+	for key, value in pairs(looks.workspaces) do
+		spec[key] = value
+	end
+	spec.style = GAMES_STYLE
+	hl.animation(spec)
+	local ok, err = pcall(fn)
+	hl.animation(looks.workspaces)
+	if not ok then
+		error(err, 0)
+	end
+end
+
 -- SUPER + G: switch between the games workspace and where you were
 local function toggle_games()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
 	end
-	if name == GAMES or name == HEROIC then
-		go_back("normal")
-	else
-		show_games()
-	end
+	with_games_style(function()
+		if name == GAMES or name == HEROIC then
+			go_back("normal")
+		else
+			show_games()
+		end
+	end)
 end
 
 -- SUPER + ALT + G: add the focused window to the games workspace, swap it with
