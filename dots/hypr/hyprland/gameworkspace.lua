@@ -14,7 +14,8 @@ local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
 -- The variable makes MangoHud load in its games
 local HEROIC_LAUNCH = "MANGOHUD=1 heroic"
 local HOLD_MS = 500
--- SUPER + G switches with this instead of the usual workspace animation
+-- Switching to and from games and Heroic (SUPER + G, SUPER + H, the controller's
+-- home button) uses this instead of the usual workspace animation
 local GAMES_STYLE = "fade"
 
 for _, name in ipairs({ GAMES, HEROIC }) do
@@ -253,9 +254,7 @@ local function launch_heroic()
 	end, { timeout = 15000, type = "oneshot" })
 end
 
--- SUPER + H and the controller's home button. Global, because
--- scripts/controller-home.py calls it through hyprctl.
-function toggle_heroic()
+local function switch_heroic()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
@@ -284,6 +283,12 @@ function toggle_heroic()
 	end
 end
 
+-- SUPER + H and the controller's home button. Global, because
+-- scripts/controller-home.py calls it through hyprctl.
+function toggle_heroic()
+	with_games_style(switch_heroic)
+end
+
 -- -----------------------------------------------------------------------------
 -- Events
 -- -----------------------------------------------------------------------------
@@ -295,7 +300,9 @@ hl.on("window.open", function(win)
 	if heroic_timeout and win.initial_class == HEROIC_CLASS then
 		heroic_timeout:set_enabled(false)
 		heroic_timeout = nil
-		show_heroic(win)
+		with_games_style(function()
+			show_heroic(win)
+		end)
 	elseif is_saved(win) then
 		if #windows_on(GAMES) == 0 then
 			move_to_games(win)
