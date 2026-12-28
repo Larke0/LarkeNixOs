@@ -11,7 +11,8 @@ question, stop there.
   `claude-rebuild-and-push-143005`. The time keeps the name unique.
 - Right before the prompt, say in plain words what the task will do, in the order it
   happens, including anything I will notice (such as Caelestia restarting):
-  `notify-send -a Claude "Claude is asking for root" "1. Edit ... 2. Rebuild 3. Push"`
+  a Caelestia toast, falling back to a notification if Caelestia isn't running:
+  `caelestia shell ipc toaster info "Claude is asking for root" "1. Edit ... 2. Rebuild 3. Push" admin_panel_settings || notify-send -a Claude "Claude is asking for root" "..."`
 - Use a single polkit prompt: prepare and check the edit as my user first
   (diff, `nix-instantiate --parse`), then run one root script that does
   everything. Run it in the background, because rebuilds can be slow.
