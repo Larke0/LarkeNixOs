@@ -161,8 +161,11 @@ remember(hl.get_active_workspace())
 -- started, so the switch away still uses it.
 local leaving_style = false
 
-local function update_style()
-	local name = current_name()
+-- monitor: the one to check, nil for the focused one. Hyprland sends
+-- monitor.focused before it has that monitor as focused, so that event passes it.
+local function update_style(monitor)
+	local ws = hl.get_active_workspace(monitor)
+	local name = ws and ws.name
 	local on_games = name == GAMES or name == HEROIC
 	if on_games == leaving_style then
 		return
@@ -178,7 +181,9 @@ local function update_style()
 	hl.animation(spec)
 end
 
-hl.on("workspace.active", update_style)
+hl.on("workspace.active", function()
+	update_style()
+end)
 hl.on("monitor.focused", update_style)
 update_style()
 
@@ -341,22 +346,40 @@ end)
 -- Keybinds
 -- -----------------------------------------------------------------------------
 
--- SUPER + G: tap switches to games and back, hold opens the recorder
+-- SUPER + G: tap switches to games and back, hold opens the recorder. Letting go
+-- of either key ends a tap. A release bind would miss Super being let go first,
+-- so this checks every POLL_MS whether both are still down.
+local POLL_MS = 15
 local hold
 
-hl.bind("SUPER + G", function()
-	hold = hl.timer(function()
-		hold = nil
-		hl.exec_cmd("gsr-ui-cli toggle-show")
-	end, { timeout = HOLD_MS, type = "oneshot" })
-end)
+local function held(...)
+	for _, key in ipairs({ ... }) do
+		if hl.is_key_down(key) then
+			return true
+		end
+	end
+	return false
+end
+
 hl.bind("SUPER + G", function()
 	if hold then
-		hold:set_enabled(false)
-		hold = nil
-		toggle_games()
+		return
 	end
-end, { release = true })
+	local waited = 0
+	hold = hl.timer(function()
+		waited = waited + POLL_MS
+		local tap = not (held("g", "G") and held("Super_L", "Super_R"))
+		if tap or waited >= HOLD_MS then
+			hold:set_enabled(false)
+			hold = nil
+			if tap then
+				toggle_games()
+			else
+				hl.exec_cmd("gsr-ui-cli toggle-show")
+			end
+		end
+	end, { timeout = POLL_MS, type = "repeat" })
+end)
 
 hl.bind("SUPER + H", toggle_heroic)
 hl.bind("SUPER + ALT + G", edit_games)
