@@ -202,7 +202,9 @@
 
   specialisation.eac.configuration = { pkgs, lib, ... }: {
     boot.extraModulePackages = lib.mkForce [ ];
-    boot.kernelModules = lib.mkForce [ ];
+    # Not empty: hardware.i2c's i2c-dev is what lets Caelestia's slider set the
+    # monitor's brightness (ddcutil). v4l2loopback stays out: it has no build here.
+    boot.kernelModules = lib.mkForce [ "i2c-dev" "kvm-amd" "tcp_bbr" ];
 
     boot.kernelParams = [ "amd_iommu=on" ];
 
