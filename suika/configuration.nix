@@ -117,10 +117,39 @@
   };
 
   # Closing the lid suspends, then hibernates if it's still closed after 5
-  # minutes. Nothing happens with an external monitor connected. When idle, it
-  # hibernates straight away: see home.nix.
+  # minutes. Nothing happens with an external monitor connected.
   services.logind.settings.Login.HandleLidSwitch = "suspend-then-hibernate";
   systemd.sleep.settings.Sleep.HibernateDelaySec = "5min";
+
+  # Caelestia does the same when idle, but hibernates later: 15 minutes after
+  # suspending on battery, 45 when plugged in. systemd only has one delay, so
+  # this sets it just before each sleep. If it fails, the 5 minutes above apply.
+  systemd.services.hibernate-delay = {
+    description = "Choose how long to suspend before hibernating";
+    wantedBy = [ "systemd-suspend-then-hibernate.service" ];
+    before = [ "systemd-suspend-then-hibernate.service" ];
+    path = [ config.systemd.package ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      dir=''${CONF_DIR:-/run/systemd/sleep.conf.d}
+      rm -f "$dir/delay.conf"
+      logind() {
+        busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+          org.freedesktop.login1.Manager "$1"
+      }
+      # "Docked" includes having an external monitor, where the lid doesn't count
+      if [ "$(logind LidClosed)" = "b true" ] && [ "$(logind Docked)" = "b false" ]; then
+        delay=5min
+      elif [ "$(logind OnExternalPower)" = "b true" ]; then
+        delay=45min
+      else
+        delay=15min
+      fi
+      mkdir -p "$dir"
+      printf '[Sleep]\nHibernateDelaySec=%s\n' "$delay" > "$dir/delay.conf"
+      echo "Hibernating after $delay"
+    '';
+  };
 
   # NixOS only tells the NVIDIA driver about plain suspend and hibernate, and
   # without that it refuses to sleep. The services cover the first suspend and
@@ -207,7 +236,7 @@
   in { config, pkgs, lib, ... }: {
     boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-eac-bin;
 
-    # Kernels locked down by Secure Boot refuse to hibernate
+    # Easy Anti-Cheat needs lockdown=integrity, which blocks hibernation
     services.logind.settings.Login.HandleLidSwitch = lib.mkForce "suspend";
     home-manager.users.larke.caelestiaHost.sleepAction = lib.mkForce "suspend";
 

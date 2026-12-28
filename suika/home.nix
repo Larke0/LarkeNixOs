@@ -3,16 +3,14 @@
 
 {
   caelestiaHost = {
-    # When idle. The eac entry suspends instead: see configuration.nix
-    sleepAction = "hibernate";
-
     statusIcons = [ { id = "battery"; enabled = true; } ];
 
     # Only show the NVIDIA GPU in the game overlay, not the Intel one
     mangohudGpu = "0000:01:00.0";
 
-    # Sleep after 15 minutes on battery. When plugged in, only the shared
-    # 75-minute timeout applies.
+    # Suspend after 15 minutes on battery. When plugged in, only the shared
+    # 75-minute timeout applies. How long until it then hibernates is set in
+    # configuration.nix (hibernate-delay). The eac entry only suspends.
     idleTimeouts = [
       {
         enabled = true;
