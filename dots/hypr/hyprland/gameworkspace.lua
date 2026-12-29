@@ -492,6 +492,23 @@ local function pids_of(windows, except)
 	return pids
 end
 
+-- Right after window.open, Hyprland takes fullscreen away from the window a new
+-- one opens over. For a window about to be moved away, this has it skip that,
+-- and leave focus where it is, then puts the setting back.
+local fullscreen_timer
+
+local function keep_fullscreen()
+	if fullscreen_timer then
+		return
+	end
+	local before = hl.get_config("misc.on_focus_under_fullscreen")
+	hl.config({ misc = { on_focus_under_fullscreen = 0 } })
+	fullscreen_timer = hl.timer(function()
+		fullscreen_timer = nil
+		hl.config({ misc = { on_focus_under_fullscreen = before } })
+	end, { timeout = 1, type = "oneshot" })
+end
+
 local function sort_new_window(win)
 	local ws = win.workspace and win.workspace.name
 	if (ws ~= GAMES and ws ~= HEROIC) or win.initial_class == HEROIC_CLASS then
@@ -500,6 +517,7 @@ local function sort_new_window(win)
 
 	if started_by(win.pid, pids_of(hl.get_windows({ class = HEROIC_CLASS }), win)) then
 		if ws == HEROIC then
+			keep_fullscreen()
 			local follow = current_name() == HEROIC
 			if follow then
 				prepare_switch(GAMES)
@@ -515,6 +533,7 @@ local function sort_new_window(win)
 
 	local back = last.normal and (tonumber(last.normal) or "name:" .. last.normal) or workspaces.first_empty()
 	if back then
+		keep_fullscreen()
 		move_window(win, back, false)
 	end
 end
