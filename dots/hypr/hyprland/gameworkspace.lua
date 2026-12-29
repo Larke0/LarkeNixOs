@@ -167,9 +167,10 @@ remember(hl.get_active_workspace())
 -- you go to is there at once while games goes out over it.
 --
 -- Hyprland reads the style when a switch starts, but the curve on every frame.
--- So the switches this file makes set their curves just before, and the curves
--- for leaving are set while games or heroic is shown, for other ways out. After a
--- switch, the next ones wait SETTLE_MS, so the curves don't change while it plays.
+-- So the switches this file and workspaces.lua make set their curves just
+-- before, and the curves for leaving are set while games or heroic is shown, for
+-- other ways out. After a switch, the next ones wait SETTLE_MS, so the curves
+-- don't change while it plays.
 --
 -- Games are drawn over Heroic. So from heroic to games, games comes in over it.
 -- From games to heroic, both fade with the same curve. Both fill the screen, so
@@ -260,13 +261,15 @@ prepare_switch = function(to)
 	if paused then
 		return
 	end
-	if to == HEROIC and current_name() == GAMES then
-		set_mode("crossfade")
+	local from = current_name()
+	if to == GAMES or to == HEROIC then
+		set_mode((to == HEROIC and from == GAMES) and "crossfade" or "entering")
 	else
-		set_mode((to == GAMES or not on_games()) and "entering" or "leaving")
+		set_mode((from == GAMES or from == HEROIC) and "leaving" or "normal")
 	end
 	settle_later()
 end
+workspaces.before_switch = prepare_switch
 
 -- SUPER + G, SUPER + H and the controller's home button: runs fn, unless one of
 -- them did under COOLDOWN_MS ago

@@ -38,6 +38,10 @@ function M.first_empty()
 	end
 end
 
+-- Runs just before each switch here, with the workspace it goes to (nil when it
+-- isn't known). gameworkspace.lua sets it, to pick the switch animation.
+function M.before_switch(_) end
+
 -- Hides the open special workspace. Returns whether there was one.
 function M.close_special()
 	local special = hl.get_active_special_workspace()
@@ -50,6 +54,7 @@ end
 
 -- Goes to a workspace, or takes the focused window there
 local function go(id, move)
+	M.before_switch(id)
 	if move then
 		local win = hl.get_active_window()
 		if win then
@@ -119,7 +124,10 @@ for dir, delta in pairs({ down = 1, up = -1 }) do
 	hl.bind("SUPER + CTRL + " .. dir, step(delta))
 	hl.bind("SUPER + ALT + mouse_" .. dir, step(delta, true))
 	-- Only the workspaces that are open
-	hl.bind("SUPER + SHIFT + mouse_" .. dir, hl.dsp.focus({ workspace = delta > 0 and "m+1" or "m-1" }))
+	hl.bind("SUPER + SHIFT + mouse_" .. dir, function()
+		M.before_switch(nil)
+		hl.dispatch(hl.dsp.focus({ workspace = delta > 0 and "m+1" or "m-1" }))
+	end)
 end
 
 hl.bind("SUPER + X", go_to_empty())
