@@ -75,4 +75,41 @@ in
         monitor = Gio.File.new_for_path(PATH).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         monitor.connect("changed", changed)
   '';
+
+  # Right-click "Open as Administrator" on folders. It reopens them as admin://, which asks
+  # for root through polkit (gvfs's admin backend)
+  xdg.dataFile."nautilus-python/extensions/open-as-admin.py".text = ''
+    import subprocess
+
+    from gi.repository import GObject, Nautilus
+
+
+    def admin_uri(folder):
+        # file:///some%20dir -> admin:///some%20dir
+        return "admin" + folder.get_uri()[len("file"):]
+
+
+    def item(name, folder):
+        menu = Nautilus.MenuItem(name=name, label="Open as Administrator")
+        menu.connect(
+            "activate",
+            lambda *_: subprocess.Popen(["nautilus", "--new-window", admin_uri(folder)]),
+        )
+        return menu
+
+
+    class OpenAsAdmin(GObject.GObject, Nautilus.MenuProvider):
+        def get_file_items(self, files):
+            if len(files) != 1:
+                return []
+            folder = files[0]
+            if folder.get_uri_scheme() != "file" or not folder.is_directory():
+                return []
+            return [item("OpenAsAdmin::Folder", folder)]
+
+        def get_background_items(self, folder):
+            if folder.get_uri_scheme() != "file":
+                return []
+            return [item("OpenAsAdmin::Background", folder)]
+  '';
 }
