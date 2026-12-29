@@ -16,8 +16,12 @@ rebuild log                Open the last log
 rebuild diff               Show what the last rebuild changed
 rebuild undo               Go back to the previous generation
 
+Before building, checks whether the other machine pushed commits to GitHub,
+and offers to pull them. After an update, pushes the new flake.lock.
+
 -v, --verbose              Show the full output as well
--y, --yes                  Install updates without asking
+-y, --yes                  Install updates and pull without asking
+--no-git                   Don't check GitHub or push
 Other options go to nixos-rebuild, for example --show-trace
 EOF
 }
@@ -72,7 +76,7 @@ if [ "${1:-}" = __root ]; then
 fi
 
 # --- Runs as you ---------------------------------------------------------------
-verbose=0 yes=0 update=0 undo=0 new_lock='' inputs=() options=()
+verbose=0 yes=0 git_check=1 update=0 undo=0 new_lock='' inputs=() options=()
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
   log)
@@ -95,6 +99,7 @@ for arg in "$@"; do
   case $arg in
     -v|--verbose) verbose=1 ;;
     -y|--yes) yes=1 ;;
+    --no-git) git_check=0 ;;
     *) options+=("$arg") ;;
   esac
 done
@@ -241,6 +246,64 @@ preview_update() {
   printf '%s' "${apps:+$apps$'\n'}" > "$tmp/apps"
 }
 
+# --- Pull what the other machine pushed -----------------------------------------
+repo_git() { git -c safe.directory="$flake" -C "$flake" "$@"; }
+pull_first() {
+  local state count lock_date='' answer=''
+  [ -t 1 ] && printf '%sChecking GitHub…%s' "$dim" "$reset"
+  state=$(nixgit state)
+  [ -t 1 ] && printf '\r\e[K'
+  case $state in
+    offline) echo "${dim}Offline, so GitHub wasn't checked for new commits${reset}"; return 0 ;;
+    behind) ;;
+    *) return 0 ;;
+  esac
+  nixgit fetch || return 0
+  if repo_git merge-base --is-ancestor origin/main HEAD; then return 0; fi
+  count=$(repo_git rev-list --count HEAD..origin/main)
+  echo "${bold}GitHub has $count commit(s) this machine doesn't${reset}"
+  repo_git log --format='  %s' HEAD..origin/main | head -n 10
+  if [ "$count" -gt 10 ]; then echo "  ${dim}and $((count - 10)) more${reset}"; fi
+  if [ "$update" = 1 ] && ! repo_git diff --quiet HEAD...origin/main -- flake.lock; then
+    lock_date=$(repo_git show origin/main:flake.lock | jq -r '[.nodes[].locked.lastModified // 0] | max | strftime("%Y-%m-%d")')
+  fi
+
+  if [ "$yes" = 1 ]; then
+    answer=pull
+  elif [ ! -t 0 ]; then
+    echo "Not pulled: run rebuild in a terminal to be asked, or with --yes"
+    return 0
+  else
+    trap cancelled INT
+    if [ -n "$lock_date" ]; then
+      echo "They include an update of the flake inputs, up to $lock_date"
+      echo "  ${bold}u${reset}  Pull, and install that update"
+      echo "  ${bold}n${reset}  Pull, then look for newer updates"
+      echo "  ${bold}s${reset}  Don't pull, update from here"
+      read -rp "Choice? [U/n/s] " answer || cancelled
+      case $answer in ""|[uU]*) answer=use ;; [nN]*) answer=pull ;; [sS]*) answer=skip ;; *) cancelled ;; esac
+    else
+      read -rp "Pull them first? [Y/n] " answer || cancelled
+      case $answer in ""|[yY]*) answer=pull ;; *) answer=skip ;; esac
+    fi
+    trap 'interrupted=1' INT
+  fi
+  if [ "$answer" = skip ]; then
+    echo "${dim}Not pulled${reset}"
+    return 0
+  fi
+  if ! nixgit sync; then
+    echo "Nothing was built. To build without pulling, run rebuild again and don't pull."
+    exit 1
+  fi
+  echo "${green}✓ Pulled${reset}"
+  if [ "$answer" = use ]; then
+    update=0
+    echo "Installing the update from GitHub"
+  fi
+}
+if [ "$undo" = 0 ] && [ "$git_check" = 1 ]; then pull_first; fi
+
 if [ "$update" = 1 ]; then
   tmp=$(mktemp -d)
   SECONDS=0
@@ -343,6 +406,13 @@ fi
 
 warnings=$(grep -E '^evaluation warning:' "$log" | sort -u | wc -l || true)
 [ "$warnings" -gt 0 ] && echo "  ${yellow}$warnings warning(s)${reset}${dim}: rebuild log${reset}"
+
+# Share a new flake.lock right away, so the other machine gets the same versions
+if [ -n "$new_lock" ] && [ "$restored" = 0 ] && [ "$git_check" = 1 ]; then
+  echo "${bold}Pushing the new flake.lock${reset}"
+  nixgit push-lock "flake: update inputs" "$(cat "$tmp/inputs")" | sed 's/^/  /' || true
+fi
+nixgit pending || true
 
 new=$after
 [ -n "$special" ] && [ -e "$after/specialisation/$special" ] && new="$after/specialisation/$special"

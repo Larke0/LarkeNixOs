@@ -21,8 +21,14 @@ question, stop there.
   pushed if the rebuild fails:
   - rebuild: `<path of rebuild> __root "" switch --flake /etc/nixos#$(uname -n) --fallback`
     (add `--specialisation eac` if `uname -r` ends in `-eac`)
-  - npush: `git add -A`, `git commit -m "..."`, `git push`, with
-    `GIT_SSH_COMMAND='ssh -i /home/larke/.ssh/id_ed25519 -o BatchMode=yes'`
+  - npush: `<path of nixgit> push "..."`, with
+    `GIT_SSH_COMMAND='ssh -i /home/larke/.ssh/id_ed25519 -o BatchMode=yes'`.
+    As root it skips `sudo`. It commits everything, then pulls with a rebase
+    before pushing, and stops without pushing if the rebase clashes.
+- The other machine may have pushed: before editing, run `nixgit state` as my
+  user. If it says `behind`, pull in the root script before the edit is applied
+  (`<path of nixgit> sync` after `<path of nixgit> fetch`), or ask me first if
+  the new commits touch the same files.
 - `npush` commits everything, so check `git status` first and tell me about
   changes that aren't yours. To read the repo as my user:
   `git -c safe.directory=/etc/nixos ...`
