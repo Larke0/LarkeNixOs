@@ -27,3 +27,6 @@ require("hyprland/permissions")
 
 -- 7. Load Gaming Environment Workspace Sub-Module
 require("hyprland/gameworkspace")
+
+-- 8. A toast for each polkit password prompt, saying what asks for root
+require("hyprland/polkit")
