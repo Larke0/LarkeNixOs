@@ -447,6 +447,40 @@ function toggle_heroic()
 end
 
 -- -----------------------------------------------------------------------------
+-- Focus
+-- -----------------------------------------------------------------------------
+
+-- While games or heroic is shown on the focused monitor, apps that ask for focus,
+-- such as a password prompt, don't get it or pull the cursor: Hyprland only marks
+-- them urgent. Windows on that workspace, such as the game, still get it.
+local FOCUS_ON_ACTIVATE = hl.get_config("misc.focus_on_activate") == true
+local focus_locked = false
+
+-- monitor: the one to check, nil for the focused one
+local function update_focus_lock(monitor)
+	local locked = on_games(monitor)
+	if locked == focus_locked then
+		return
+	end
+	focus_locked = locked
+	hl.config({ misc = { focus_on_activate = FOCUS_ON_ACTIVATE and not locked } })
+end
+
+hl.on("workspace.active", function()
+	update_focus_lock()
+end)
+-- Hyprland sends monitor.focused before it has that monitor as focused
+hl.on("monitor.focused", update_focus_lock)
+update_focus_lock()
+
+hl.on("window.urgent", function(win)
+	if focus_locked and FOCUS_ON_ACTIVATE and win and not win.active
+		and win.workspace and win.workspace.name == current_name() then
+		hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
+	end
+end)
+
+-- -----------------------------------------------------------------------------
 -- Events
 -- -----------------------------------------------------------------------------
 
