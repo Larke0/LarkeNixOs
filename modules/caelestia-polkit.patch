@@ -796,3 +796,16 @@ index cc9a1b7..588cbdc 100644
      // Daemons
      Shortcuts {}
      IpcReceiver {}
+diff --git a/daemons/BlurController.qml b/daemons/BlurController.qml
+--- a/daemons/BlurController.qml
++++ b/daemons/BlurController.qml
+@@ -10,7 +10,8 @@
+     property real lastBaseTransparency
+ 
+     function reloadHyprRules(): void {
+-        const rule = `eval hl.layer_rule({ match = { namespace = "caelestia-drawers" }, %1 = %2 })`;
++        // Also the polkit password prompt, so it's blurred like the toasts
++        const rule = `eval hl.layer_rule({ match = { namespace = "caelestia-(drawers|polkit)" }, %1 = %2 })`;
+         const blur = Tokens.transparency.enabled && Tokens.transparency.blurEnabled;
+         Hypr.extras.batchMessage([rule.arg("blur").arg(blur), rule.arg("ignore_alpha").arg(Math.max(0, Tokens.transparency.base - 0.03))]);
+     }
