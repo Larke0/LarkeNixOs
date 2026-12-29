@@ -1,12 +1,17 @@
 -- /etc/nixos/dots/hypr/hyprland/polkit.lua
--- When a polkit password prompt opens, a toast says what is asking for root. It
--- reads the newest run0 or pkexec process: run0's --description, or else its
--- command. The title names the app that started it, found by walking up its
--- parents past shells and wrappers (a terminal, if you typed it yourself).
+-- When a polkit password prompt opens, a toast says what is asking for root.
+-- The title names the app asking: polkitd tells the prompt agent which process
+-- asks, and the polkit-asker service (system/desktop.nix) writes it down, so
+-- this walks up from that process past shells and wrappers (a terminal, if you
+-- typed it yourself). Without it, it starts from the newest run0 or pkexec.
+-- The text is run0's --description, else the prompt's message, else the command.
 -- Claude's run0 calls have a unit named claude-..., and a description listing
 -- what they do.
 
 local AGENT_CLASS = "polkit-gnome-authentication-agent-1"
+local ASKER_FILE = "/run/polkit-asker/asker"
+-- How long to give polkit-asker to write the file, and how old it can be
+local WAIT_MS, FRESH_S = 200, 10
 
 local function quote(s)
 	return "'" .. s:gsub("'", "'\\''") .. "'"
@@ -40,8 +45,24 @@ local function parent(pid)
 	return stat and tonumber(stat:match("%) %S+ (%d+)"))
 end
 
+-- The pid and message polkit-asker wrote, if it wrote them just now
+local function recorded_asker()
+	local raw = read_file(ASKER_FILE)
+	if not raw then
+		return nil
+	end
+	local time, pid, message = raw:match("^(%d+)\n(%d*)\n(.*)\n$")
+	if not time or os.time() - tonumber(time) > FRESH_S then
+		return nil
+	end
+	-- jq's @tsv escapes these
+	message = message:gsub("\\t", "\t"):gsub("\\n", " "):gsub("\\\\", "\\")
+	pid = tonumber(pid)
+	return pid ~= 0 and pid or nil, message ~= "" and message or nil
+end
+
 -- The pid of the newest run0 or pkexec, or nil
-local function asker_pid()
+local function newest_run0()
 	local p = io.popen("pgrep -n -x 'run0|pkexec'")
 	if not p then
 		return nil
@@ -60,7 +81,10 @@ local SKIP = {
 }
 local INTERPRETERS = { node = true, bun = true, deno = true, perl = true, ruby = true }
 -- Where to stop: the session itself, not an app
-local STOP = { Hyprland = true, ["start-hyprland"] = true, systemd = true, sddm = true, ["sddm-helper"] = true }
+local STOP = {
+	Hyprland = true, ["start-hyprland"] = true, systemd = true, sddm = true,
+	["sddm-helper"] = true,
+}
 
 -- "/nix/store/...-foo/bin/.foo-wrapped" -> "foo"
 local function clean(name)
@@ -68,8 +92,7 @@ local function clean(name)
 	return name
 end
 
-local function name_of(pid)
-	local args = cmdline(pid)
+local function name_of(args)
 	if not args or not args[1] or args[1] == "" then
 		return nil
 	end
@@ -81,21 +104,27 @@ local function name_of(pid)
 	return name
 end
 
--- The app the run0 or pkexec came from, or nil
-local function asker_app(pid)
+-- Walks up from pid: the app, and the arguments of a run0 or pkexec on the way
+local function walk(pid)
+	local via
 	for _ = 1, 32 do
-		pid = parent(pid)
 		if not pid or pid <= 1 then
-			return nil
+			return nil, via
 		end
-		local name = name_of(pid)
+		local args = cmdline(pid)
+		local name = name_of(args)
 		if not name or STOP[name] then
-			return nil
+			return nil, via
+		end
+		if (name == "run0" or name == "pkexec") and not via then
+			via = args
 		end
 		if not SKIP[name] then
-			return name:sub(1, 1):upper() .. name:sub(2)
+			return name:sub(1, 1):upper() .. name:sub(2), via
 		end
+		pid = parent(pid)
 	end
+	return nil, via
 end
 
 local function option(args, name)
@@ -108,24 +137,34 @@ local function option(args, name)
 	end
 end
 
+local function toast()
+	local pid, message = recorded_asker()
+	local run0 = newest_run0()
+	pid = pid or run0
+	local app, via = walk(pid)
+	-- pkexec asks for its parent, so it isn't on the way up: take it if it's a child
+	if not via and run0 and (run0 == pid or parent(run0) == pid) then
+		via = cmdline(run0)
+	end
+
+	local title = app and (app .. " is asking for root") or "An app is asking for root"
+	local unit = via and option(via, "unit")
+	if unit and unit:match("^claude%-") then
+		title = "Claude is asking for root"
+	end
+	local body = via and option(via, "description") or message
+		or (via and #via > 1 and table.concat(via, " ", 2))
+		or "See the password prompt for what it's for"
+
+	hl.exec_cmd("caelestia shell ipc toaster info " .. quote(title) .. " " .. quote(body)
+		.. " admin_panel_settings || notify-send -a Polkit -i admin_panel_settings "
+		.. quote(title) .. " " .. quote(body))
+end
+
 hl.on("window.open", function(win)
 	if not win or win.initial_class ~= AGENT_CLASS then
 		return
 	end
-	local title, body = "An app is asking for root", "See the password prompt for what it's for"
-	local pid = asker_pid()
-	local args = pid and cmdline(pid)
-	if args and #args > 0 then
-		local unit = option(args, "unit")
-		local app = asker_app(pid)
-		if unit and unit:match("^claude%-") then
-			title = "Claude is asking for root"
-		elseif app then
-			title = app .. " is asking for root"
-		end
-		body = option(args, "description") or table.concat(args, " ", 2)
-	end
-	hl.exec_cmd("caelestia shell ipc toaster info " .. quote(title) .. " " .. quote(body)
-		.. " admin_panel_settings || notify-send -a Polkit -i admin_panel_settings "
-		.. quote(title) .. " " .. quote(body))
+	-- polkit-asker writes the file as the prompt opens: give it a moment
+	hl.timer(toast, { timeout = WAIT_MS, type = "oneshot" })
 end)
