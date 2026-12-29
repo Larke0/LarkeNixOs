@@ -108,32 +108,37 @@
  
  Singleton {
      id: root
-@@ -40,6 +41,19 @@
+@@ -40,6 +41,24 @@
          return "";
      }
  
-+    // Whether the focused window belongs to this player. Their names can differ a bit,
-+    // such as "zen" and "zen-twilight", so one shared word is enough.
-+    function isFocused(player: MprisPlayer): bool {
-+        const win = Hypr.activeToplevel;
-+        if (!win || (Hypr.isSpecialWorkspace(win.workspace) && win.workspace !== Hypr.focusedSpecialWorkspace))
-+            return false;
-+
++    // Whether a window of this player shows on any monitor: on the workspace the
++    // monitor shows (its special workspace when one is open there), with no other
++    // window fullscreen or maximized over it. Window and player names can differ a
++    // bit, such as "zen" and "zen-twilight", so one shared word is enough.
++    function isVisible(player: MprisPlayer): bool {
 +        const generic = ["com", "org", "net", "app", "desktop", "browser", "player", "music", "mozilla", "google", "github"];
 +        const words = text => (text ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !generic.includes(w));
 +        const playerWords = [...words(player.desktopEntry), ...words(player.identity)];
-+        return words(win.lastIpcObject.class).some(w => playerWords.includes(w));
++        const isPlayer = win => words(win.lastIpcObject.class).some(w => playerWords.includes(w));
++
++        return Hypr.monitors.values.some(mon => {
++            const ws = Hypr.specialWorkspaceFor(mon) ?? mon.activeWorkspace;
++            const wins = ws?.toplevels.values.filter(t => t.lastIpcObject.mapped && !t.lastIpcObject.hidden) ?? [];
++            const covering = wins.filter(t => t.lastIpcObject.fullscreen > 0);
++            return wins.some(isPlayer) && (covering.length === 0 || covering.some(isPlayer));
++        });
 +    }
 +
      // Quickshell only emits postTrackChanged when trackid/url/title change, so late
      // artist updates (common with mpv-mpris + yt-dlp player) never retrigger it. Watch
      // title/artist too and toast once both are usable.
-@@ -61,22 +75,32 @@
+@@ -61,22 +80,32 @@
              return;
  
          lastNowPlayingKey = key;
 -        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), "music_note");
-+        if (isFocused(player))
++        if (isVisible(player))
 +            return;
 +        Toaster.toast(Tr.tr("Now playing"), Tr.trCtx("%1 - %2", "track artist and title").arg(artist).arg(title), getArtUrl(player) || "music_note");
      }
