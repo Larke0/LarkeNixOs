@@ -450,10 +450,18 @@ end
 -- Focus
 -- -----------------------------------------------------------------------------
 
--- While games or heroic is shown on the focused monitor, apps that ask for focus,
--- such as a password prompt, don't get it or pull the cursor: Hyprland only marks
--- them urgent. Windows on that workspace, such as the game, still get it.
+-- While you're on games or heroic (the focused monitor shows it):
+--   - Apps that ask for focus, such as a password prompt, don't get it or pull
+--     the cursor. Hyprland only marks them urgent.
+--   - New windows open without focus, also on the other monitor.
+-- Windows on games or heroic, such as the game, still get it. So does the screen
+-- share picker.
 local FOCUS_ON_ACTIVATE = hl.get_config("misc.focus_on_activate") == true
+local no_initial_focus = hl.window_rule({
+	match = { class = "negative:^(hyprland-share-picker)$" },
+	no_initial_focus = true,
+	enabled = false,
+})
 local focus_locked = false
 
 -- monitor: the one to check, nil for the focused one
@@ -464,18 +472,24 @@ local function update_focus_lock(monitor)
 	end
 	focus_locked = locked
 	hl.config({ misc = { focus_on_activate = FOCUS_ON_ACTIVATE and not locked } })
+	no_initial_focus:set_enabled(locked)
 end
 
 hl.on("workspace.active", function()
 	update_focus_lock()
 end)
--- Hyprland sends monitor.focused before it has that monitor as focused
+-- Hyprland sends monitor.focused before it has that monitor as focused, so that
+-- event passes it
 hl.on("monitor.focused", update_focus_lock)
 update_focus_lock()
 
+-- Whether win is on the games or heroic you're on
+local function on_shown_games(win)
+	return win and win.workspace and win.workspace.name == current_name()
+end
+
 hl.on("window.urgent", function(win)
-	if focus_locked and FOCUS_ON_ACTIVATE and win and not win.active
-		and win.workspace and win.workspace.name == current_name() then
+	if focus_locked and FOCUS_ON_ACTIVATE and not win.active and on_shown_games(win) then
 		hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
 	end
 end)
@@ -584,33 +598,38 @@ local function move_off(win, workspace, follow)
 	end, { timeout = 1, type = "oneshot" })
 end
 
+-- Returns whether it moves the window
 local function sort_new_window(win)
 	local ws = win.workspace and win.workspace.name
 	if (ws ~= GAMES and ws ~= HEROIC) or win.initial_class == HEROIC_CLASS then
-		return
+		return false
 	end
 
 	if started_by(win.pid, pids_of(hl.get_windows({ class = HEROIC_CLASS }), win)) then
 		if ws == HEROIC then
 			move_off(win, "name:" .. GAMES, current_name() == HEROIC)
+			return true
 		end
-		return
+		return false
 	end
 
 	if started_by(win.pid, pids_of(windows_on(ws), win)) then
-		return
+		return false
 	end
 
 	local back = last.normal and (tonumber(last.normal) or "name:" .. last.normal) or workspaces.first_empty()
 	if back then
 		move_off(win, back, false)
+		return true
 	end
+	return false
 end
 
 hl.on("window.open", function(win)
 	if not win then
 		return
 	end
+	local moved = true
 	if heroic_timeout and win.initial_class == HEROIC_CLASS then
 		heroic_timeout:set_enabled(false)
 		heroic_timeout = nil
@@ -621,9 +640,20 @@ hl.on("window.open", function(win)
 			move_to_games(win)
 		elseif ws == GAMES then
 			fullscreen(win, "set") -- opened there, such as after its launcher
+			moved = false
 		end
 	else
-		sort_new_window(win)
+		moved = sort_new_window(win)
+	end
+
+	-- Windows that stay on the games or heroic you're on still get focus, once
+	-- they have opened
+	if focus_locked and not moved and on_shown_games(win) then
+		hl.timer(function()
+			if hl.get_window("address:" .. win.address) then
+				hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
+			end
+		end, { timeout = 1, type = "oneshot" })
 	end
 end)
 
