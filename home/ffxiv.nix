@@ -1,7 +1,7 @@
 # Final Fantasy XIV:
 #   "ffxiv"          opens XIVLauncher, or starts the game directly with --play
 #   "ffxiv-reshade"  installs ReShade again. Presets are up to you
-#   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton (needed for
+#   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton, on Wayland (needed for
 #                    FSR 4 with OptiScaler, which is installed by hand), or --remove undoes it
 { config, osConfig, pkgs, ... }:
 
@@ -37,7 +37,7 @@ let
 
   protonSetup = pkgs.writeShellApplication {
     name = "ffxiv-proton";
-    runtimeInputs = with pkgs; [ coreutils diffutils findutils gnugrep gnused procps ];
+    runtimeInputs = with pkgs; [ coreutils diffutils findutils gawk gnugrep gnused procps ];
     runtimeEnv = {
       PROTON = "${proton}";
       XIV_WINE = xivWinePath;
