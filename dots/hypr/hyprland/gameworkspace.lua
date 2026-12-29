@@ -324,6 +324,7 @@ end
 
 local function show_games()
 	if #windows_on(GAMES) > 0 then
+		workspaces.close_special() -- Or games would open behind it
 		focus_workspace(GAMES)
 	else
 		notify("No games open")
@@ -381,6 +382,7 @@ local function edit_games()
 end
 
 local function show_heroic(win)
+	workspaces.close_special() -- Or Heroic would open behind it
 	prepare_switch(win.workspace.name)
 	hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
 	if win.workspace.name ~= HEROIC then
@@ -424,7 +426,7 @@ local function switch_heroic()
 	if name == HEROIC then
 		show_games()
 	elseif name ~= GAMES and #windows_on(GAMES) > 0 then
-		focus_workspace(GAMES)
+		show_games()
 	else
 		local heroic = hl.get_windows({ class = HEROIC_CLASS })[1]
 		if heroic then
