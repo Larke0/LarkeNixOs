@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..6ea7240
 --- /dev/null
 +++ b/modules/polkit/Polkit.qml
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,770 @@
 +pragma ComponentBehavior: Bound
 +
 +// The password prompt for polkit (apps asking for root), in place of GNOME's.
@@ -295,18 +295,28 @@ index 0000000..6ea7240
 +                    }
 +                }
 +
-+                Elevation {
-+                    anchors.fill: background
-+                    radius: background.radius
-+                    level: 3
-+                }
-+
-+                StyledRect {
-+                    id: background
-+
++                // Like the toasts: drawn as one layer at Caelestia's transparency, so
++                // the shadow doesn't show through the background
++                Item {
 +                    anchors.fill: parent
-+                    radius: Tokens.rounding.extraLarge
-+                    color: Colours.palette.surfaceContainer
++                    anchors.margins: -20
++                    opacity: Colours.layer(Colours.palette.surfaceContainer, 0).a
++                    layer.enabled: true
++
++                    Elevation {
++                        anchors.fill: background
++                        radius: background.radius
++                        level: 3
++                    }
++
++                    StyledRect {
++                        id: background
++
++                        anchors.fill: parent
++                        anchors.margins: 20
++                        radius: Tokens.rounding.extraLarge
++                        color: Colours.palette.surfaceContainer
++                    }
 +                }
 +
 +                ColumnLayout {
@@ -444,7 +454,7 @@ index 0000000..6ea7240
 +                        StyledRect {
 +                            anchors.fill: parent
 +                            radius: Tokens.rounding.full
-+                            color: Colours.palette.surfaceContainerHigh
++                            color: Colours.tPalette.surfaceContainerHigh
 +                            border.width: input.activeFocus || field.error ? 2 : 1
 +                            border.color: field.error ? Colours.palette.error : input.activeFocus ? Colours.palette.primary : Colours.palette.outlineVariant
 +
