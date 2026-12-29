@@ -12,14 +12,28 @@
     };
     
     # Caelestia's "green" can come out yellow from some wallpapers, so keep
-    # Discord's own status colours (the defaults the theme itself lists)
+    # Discord's own status colours. Midnight sets these on body and on every
+    # .theme-dark/.theme-light element, partly straight from --green-2, so set
+    # each one to a fixed colour on all of them.
     quickCss = ''
-      body {
+      :root,
+      body,
+      .theme-dark:not(.custom-user-profile-theme),
+      .theme-light:not(.custom-user-profile-theme) {
         --online: #43a25a !important;
         --dnd: #d83a42 !important;
         --idle: #ca9654 !important;
         --streaming: #593695 !important;
         --offline: #83838b !important;
+        --icon-status-online: #43a25a !important;
+        --icon-status-dnd: #d83a42 !important;
+        --icon-status-idle: #ca9654 !important;
+        --icon-status-offline: #83838b !important;
+        --text-status-online: #43a25a !important;
+        --text-status-dnd: #d83a42 !important;
+        --text-status-idle: #ca9654 !important;
+        --text-status-offline: #83838b !important;
+        --status-online: #43a25a !important;
       }
     '';
     
