@@ -48,7 +48,12 @@ local function current_name()
 	return ws and ws.name
 end
 
+-- Sets the curves for a switch to the workspace called to. Defined in "Switch
+-- animations" below.
+local prepare_switch
+
 local function focus_workspace(name)
+	prepare_switch(name)
 	hl.dispatch(hl.dsp.focus({ workspace = tonumber(name) or "name:" .. name }))
 end
 
@@ -69,6 +74,7 @@ end
 
 -- Games fill the screen there. SUPER + SHIFT + F still turns it off for one
 local function move_to_games(win)
+	prepare_switch(GAMES)
 	move_window(win, "name:" .. GAMES, true)
 	fullscreen(win, "set")
 end
@@ -152,50 +158,152 @@ hl.on("workspace.active", remember)
 remember(hl.get_active_workspace())
 
 -- -----------------------------------------------------------------------------
--- Leaving with GAMES_STYLE
+-- Switch animations
 -- -----------------------------------------------------------------------------
 
--- Switching away from games or heroic uses the animation of the workspace you go
--- to, which is the usual one. So while either is shown on the focused monitor, the
--- usual one is GAMES_STYLE. Hyprland sends workspace.active after a switch has
--- started, so the switch away still uses it.
-local leaving_style = false
--- Set while SUPER + ALT + G has the workspace switch animation off
-local switch_paused = false
+-- Hyprland has separate settings for the workspace coming in (workspacesIn) and
+-- the one going out (workspacesOut). Going to games or heroic, the workspace you
+-- leave stays as it is while games comes in over it. Leaving them, the workspace
+-- you go to is there at once while games goes out over it.
+--
+-- Hyprland reads the style when a switch starts, but the curve on every frame.
+-- So the switches this file makes set their curves just before, and the curves
+-- for leaving are set while games or heroic is shown, for other ways out. After a
+-- switch, the next ones wait SETTLE_MS, so the curves don't change while it plays.
+--
+-- Games are drawn over Heroic. So from heroic to games, games comes in over it.
+-- From games to heroic, both fade with the same curve. Both fill the screen, so
+-- little of the wallpaper shows through.
+local SWITCH_SPEED = 4 -- In tenths of a second
+local SETTLE_MS = 500
+-- A new switch starts its fade from the beginning, so switching again halfway
+-- makes games pop back in. SUPER + G, SUPER + H and the controller's home button
+-- do nothing for this long after one of them.
+local COOLDOWN_MS = SWITCH_SPEED * 100
 
--- Sets the workspaces animation from leaving_style and switch_paused
-local function apply_workspace_animation()
+hl.curve("games_fade", { type = "bezier", points = { { 0.25, 1 }, { 0.5, 1 } } })
+-- Stays at the start until close to the end
+hl.curve("games_hold", { type = "bezier", points = { { 1, 0 }, { 1, 0 } } })
+-- Gets close to the end at once
+hl.curve("games_jump", { type = "bezier", points = { { 0, 1 }, { 0, 1 } } })
+
+local function games_spec(leaf, curve)
+	return { leaf = leaf, enabled = true, speed = SWITCH_SPEED, bezier = curve, style = GAMES_STYLE }
+end
+
+local function usual_spec(leaf, enabled)
 	local spec = {}
 	for key, value in pairs(looks.workspaces) do
 		spec[key] = value
 	end
-	if leaving_style then
-		spec.style = GAMES_STYLE
-	end
-	if switch_paused then
-		spec.enabled = false
-	end
-	hl.animation(spec)
+	spec.leaf = leaf
+	spec.enabled = enabled
+	return spec
 end
 
--- monitor: the one to check, nil for the focused one. Hyprland sends
--- monitor.focused before it has that monitor as focused, so that event passes it.
-local function update_style(monitor)
-	local ws = hl.get_active_workspace(monitor)
-	local name = ws and ws.name
-	local on_games = name == GAMES or name == HEROIC
-	if on_games == leaving_style then
+local MODES = {
+	normal = { usual_spec("workspacesIn", true), usual_spec("workspacesOut", true) },
+	entering = { games_spec("workspacesIn", "games_fade"), games_spec("workspacesOut", "games_hold") },
+	leaving = { games_spec("workspacesIn", "games_jump"), games_spec("workspacesOut", "games_fade") },
+	crossfade = { games_spec("workspacesIn", "games_fade"), games_spec("workspacesOut", "games_fade") },
+	-- SUPER + ALT + G
+	paused = { usual_spec("workspacesIn", false), usual_spec("workspacesOut", false) },
+}
+
+local mode, paused, settle_timer
+
+local function set_mode(name)
+	if name == mode then
 		return
 	end
-	leaving_style = on_games
-	apply_workspace_animation()
+	mode = name
+	for _, spec in ipairs(MODES[name]) do
+		hl.animation(spec)
+	end
 end
 
-hl.on("workspace.active", function()
-	update_style()
+-- monitor: the one to check, nil for the focused one
+local function on_games(monitor)
+	local ws = hl.get_active_workspace(monitor)
+	return ws ~= nil and (ws.name == GAMES or ws.name == HEROIC)
+end
+
+local function settled_mode(monitor)
+	if paused then
+		return "paused"
+	end
+	return on_games(monitor) and "leaving" or "normal"
+end
+
+local function settle_later()
+	if settle_timer then
+		settle_timer:set_enabled(false)
+	end
+	settle_timer = hl.timer(function()
+		settle_timer = nil
+		set_mode(settled_mode())
+	end, { timeout = SETTLE_MS, type = "oneshot" })
+end
+
+hl.on("workspace.active", settle_later)
+-- Hyprland sends monitor.focused before it has that monitor as focused, so that
+-- event passes it. Only focus moved, so nothing needs to settle, unless a switch
+-- just started.
+hl.on("monitor.focused", function(monitor)
+	if not settle_timer then
+		set_mode(settled_mode(monitor))
+	end
 end)
-hl.on("monitor.focused", update_style)
-update_style()
+set_mode(settled_mode())
+
+prepare_switch = function(to)
+	if paused then
+		return
+	end
+	if to == HEROIC and current_name() == GAMES then
+		set_mode("crossfade")
+	else
+		set_mode((to == GAMES or not on_games()) and "entering" or "leaving")
+	end
+	settle_later()
+end
+
+-- SUPER + G, SUPER + H and the controller's home button: runs fn, unless one of
+-- them did under COOLDOWN_MS ago
+local cooldown
+
+local function with_cooldown(fn)
+	if cooldown then
+		return
+	end
+	cooldown = hl.timer(function()
+		cooldown = nil
+	end, { timeout = COOLDOWN_MS, type = "oneshot" })
+	fn()
+end
+
+-- Runs fn with the workspace switch animation off. Window animations, such as
+-- going fullscreen, still play. Hyprland skips a running animation to its end
+-- only on its next frame, so it stays off for NO_SWITCH_ANIM_MS afterwards.
+local NO_SWITCH_ANIM_MS = 150
+local pause_timer
+
+local function without_switch_animation(fn)
+	if pause_timer then
+		pause_timer:set_enabled(false)
+	end
+	paused = true
+	set_mode("paused")
+	local ok, err = pcall(fn)
+	pause_timer = hl.timer(function()
+		pause_timer = nil
+		paused = false
+		set_mode(settled_mode())
+	end, { timeout = NO_SWITCH_ANIM_MS, type = "oneshot" })
+	if not ok then
+		error(err, 0)
+	end
+end
 
 local function go_back(kind)
 	local name = last[kind]
@@ -205,6 +313,7 @@ local function go_back(kind)
 	if name then
 		focus_workspace(name)
 	else
+		prepare_switch(nil)
 		hl.dispatch(hl.dsp.focus({ workspace = "previous_per_monitor" }))
 	end
 end
@@ -222,7 +331,7 @@ local function show_games()
 end
 
 -- SUPER + G: switch between the games workspace and where you were
-local function toggle_games()
+local function switch_games()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
@@ -234,27 +343,8 @@ local function toggle_games()
 	end
 end
 
--- Runs fn with the workspace switch animation off. Window animations, such as
--- going fullscreen, still play. Hyprland skips a running animation to its end
--- only on its next frame, so it stays off for NO_SWITCH_ANIM_MS afterwards.
-local NO_SWITCH_ANIM_MS = 150
-local switch_timer
-
-local function without_switch_animation(fn)
-	if switch_timer then
-		switch_timer:set_enabled(false)
-	end
-	switch_paused = true
-	apply_workspace_animation()
-	local ok, err = pcall(fn)
-	switch_timer = hl.timer(function()
-		switch_timer = nil
-		switch_paused = false
-		apply_workspace_animation()
-	end, { timeout = NO_SWITCH_ANIM_MS, type = "oneshot" })
-	if not ok then
-		error(err, 0)
-	end
+local function toggle_games()
+	with_cooldown(switch_games)
 end
 
 -- SUPER + ALT + G: add the focused window to the games workspace, swap it with
@@ -291,8 +381,10 @@ local function edit_games()
 end
 
 local function show_heroic(win)
+	prepare_switch(win.workspace.name)
 	hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
 	if win.workspace.name ~= HEROIC then
+		prepare_switch(HEROIC)
 		move_window(win, "name:" .. HEROIC, true)
 	end
 	if win.fullscreen ~= 2 then
@@ -314,9 +406,7 @@ local function launch_heroic()
 	end, { timeout = 15000, type = "oneshot" })
 end
 
--- SUPER + H and the controller's home button. Global, because
--- scripts/controller-home.py calls it through hyprctl.
-function toggle_heroic()
+local function switch_heroic()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
@@ -343,6 +433,12 @@ function toggle_heroic()
 			launch_heroic()
 		end
 	end
+end
+
+-- SUPER + H and the controller's home button. Global, because
+-- scripts/controller-home.py calls it through hyprctl.
+function toggle_heroic()
+	with_cooldown(switch_heroic)
 end
 
 -- -----------------------------------------------------------------------------
