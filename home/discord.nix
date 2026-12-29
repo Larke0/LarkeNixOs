@@ -11,8 +11,17 @@
       clientMod = "vencord";
     };
     
-    # Custom interface overrides styling insertion zone
-    quickCss = "/* css goes here */";
+    # Caelestia's "green" can come out yellow from some wallpapers, so keep
+    # Discord's own status colours (the defaults the theme itself lists)
+    quickCss = ''
+      body {
+        --online: #43a25a !important;
+        --dnd: #d83a42 !important;
+        --idle: #ca9654 !important;
+        --streaming: #593695 !important;
+        --offline: #83838b !important;
+      }
+    '';
     
     config = {
       useQuickCss = true;
