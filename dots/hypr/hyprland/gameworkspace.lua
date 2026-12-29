@@ -308,11 +308,26 @@ local function without_switch_animation(fn)
 	end
 end
 
-local function go_back(kind)
+-- Where going back goes, as a workspace name: the last one used of that kind on
+-- the main monitor. last is empty after a config reload, so then Hyprland's
+-- previous workspace there, if it's a normal one.
+local function back_workspace(kind)
 	local name = last[kind]
 	if name == HEROIC and #windows_on(HEROIC) == 0 then
 		name = last.normal
 	end
+	if name then
+		return name
+	end
+	local games = hl.get_workspace("name:" .. GAMES)
+	local ws = games and hl.get_last_workspace(games.monitor)
+	if ws and not ws.special and ws.name ~= GAMES and ws.name ~= HEROIC then
+		return ws.name
+	end
+end
+
+local function go_back(kind)
+	local name = back_workspace(kind)
 	if name then
 		focus_workspace(name)
 	else
@@ -617,7 +632,9 @@ local function sort_new_window(win)
 		return false
 	end
 
-	local back = last.normal and (tonumber(last.normal) or "name:" .. last.normal) or workspaces.first_empty()
+	-- Where SUPER + G goes back to
+	local name = back_workspace("normal")
+	local back = name and (tonumber(name) or "name:" .. name) or workspaces.first_empty()
 	if back then
 		move_off(win, back, false)
 		return true
