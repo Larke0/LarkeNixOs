@@ -12,8 +12,9 @@ question, stop there.
   for example `claude-rebuild-and-push-143005`. The time keeps the name unique.
   The description says in plain words what the task will do, in the order it
   happens, including anything I will notice (such as Caelestia restarting).
-  When the password prompt opens, `dots/hypr/hyprland/polkit.lua` shows it as a
-  toast titled "Claude is asking for root", so don't send a toast yourself.
+  The password prompt (Caelestia's, from `modules/caelestia-polkit.patch`) is
+  titled "Claude is asking for root" and shows the description, so don't send
+  a toast yourself.
 - Use a single polkit prompt: prepare and check the edit as my user first
   (diff, `nix-instantiate --parse`), then run one root script that does
   everything. Run it in the background, because rebuilds can be slow.

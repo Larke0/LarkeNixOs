@@ -39,10 +39,12 @@
     user = "larke";
   };
 
+  # Password prompts for polkit are Caelestia's (modules/caelestia-polkit.patch).
+  # GNOME's is kept for when Caelestia isn't running: it doesn't start by
+  # itself, so start it with systemctl --user start polkit-gnome-authentication-agent-1
+  # (only one prompt agent can be registered at a time)
   systemd.user.services.polkit-gnome-authentication-agent-1 = {
     description = "polkit-gnome-authentication-agent-1";
-    wantedBy = [ "graphical-session.target" ];
-    wants = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
     serviceConfig = {
       Type = "simple";
@@ -53,26 +55,17 @@
     };
   };
 
-  # Who asked polkit for root, for the toast in dots/hypr/hyprland/polkit.lua.
-  # Apps like Nautilus (through gvfs) ask polkit over D-Bus, and only polkitd
-  # knows who is asking. It tells the password prompt agent in BeginAuthentication,
-  # and only root can watch that, so this watches those calls alone and writes
-  # the time, the asker's pid and the prompt's message to /run/polkit-asker/asker
+  # Who asked polkit for root, for Caelestia's password prompt. Apps like
+  # Nautilus (through gvfs) ask polkit over D-Bus, and only polkitd knows who is
+  # asking. It tells the prompt agent in BeginAuthentication, and only root can
+  # watch that, so this watches those calls alone and writes who asked to
+  # /run/polkit-asker/asker. See polkit-asker.sh
   systemd.services.polkit-asker = {
     description = "Record which process asks polkit for root";
     wantedBy = [ "multi-user.target" ];
     after = [ "dbus.service" ];
     path = [ pkgs.systemd pkgs.jq pkgs.coreutils ];
-    script = ''
-      busctl --system monitor --json=short \
-        --match "type='method_call',interface='org.freedesktop.PolicyKit1.AuthenticationAgent',member='BeginAuthentication'" |
-        jq --unbuffered -R -r 'fromjson? | .payload.data? // empty
-          | [(.[3]["polkit.subject-pid"] // "0"), (.[1] // "")] | @tsv' |
-        while IFS=$'\t' read -r pid message; do
-          printf '%s\n%s\n%s\n' "$(date +%s)" "$pid" "$message" > "$RUNTIME_DIRECTORY/asker.new"
-          mv "$RUNTIME_DIRECTORY/asker.new" "$RUNTIME_DIRECTORY/asker"
-        done
-    '';
+    script = builtins.readFile ./polkit-asker.sh;
     serviceConfig = {
       RuntimeDirectory = "polkit-asker";
       RuntimeDirectoryMode = "0755";

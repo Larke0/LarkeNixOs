@@ -1,5 +1,8 @@
 -- /etc/nixos/dots/hypr/hyprland/polkit.lua
--- When a polkit password prompt opens, a toast says what is asking for root.
+-- Polkit password prompts. Caelestia's (modules/caelestia-polkit.patch) is the
+-- one in use: at the end is the submap it switches to while it's open.
+-- The rest is for when GNOME's prompt is started by hand instead: when it
+-- opens, a toast says what is asking for root.
 -- The title names the app asking: polkitd tells the prompt agent which process
 -- asks, and the polkit-asker service (system/desktop.nix) writes it down, so
 -- this walks up from that process past shells and wrappers (a terminal, if you
@@ -51,7 +54,7 @@ local function recorded_asker()
 	if not raw then
 		return nil
 	end
-	local time, pid, message = raw:match("^(%d+)\n(%d*)\n(.*)\n$")
+	local time, pid, message = raw:match("^(%d+)\n(%d*)\n([^\n]*)\n")
 	if not time or os.time() - tonumber(time) > FRESH_S then
 		return nil
 	end
@@ -167,4 +170,11 @@ hl.on("window.open", function(win)
 	end
 	-- polkit-asker writes the file as the prompt opens: give it a moment
 	hl.timer(toast, { timeout = WAIT_MS, type = "oneshot" })
+end)
+
+-- Caelestia's prompt switches to this submap while it's open, so keybinds can't
+-- move workspaces or open apps behind it. Escape leaves it, in case the shell
+-- stops with the prompt open. It still reaches the prompt, which it cancels.
+hl.define_submap("polkit", function()
+	hl.bind("Escape", hl.dsp.submap("reset"), { non_consuming = true })
 end)

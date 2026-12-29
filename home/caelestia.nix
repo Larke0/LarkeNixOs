@@ -16,6 +16,7 @@
         ../modules/caelestia-notifications.patch # System notifications as toasts
         ../modules/caelestia-battery-wallpaper.patch # Pause video wallpapers on battery
         ../modules/caelestia-brightness.patch # Notice brightness changes made by keybinds
+        ../modules/caelestia-polkit.patch # Password prompts for polkit, in place of GNOME's
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do

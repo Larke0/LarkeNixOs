@@ -1,0 +1,788 @@
+diff --git a/modules/polkit/Polkit.qml b/modules/polkit/Polkit.qml
+new file mode 100644
+index 0000000..6ea7240
+--- /dev/null
++++ b/modules/polkit/Polkit.qml
+@@ -0,0 +1,760 @@
++pragma ComponentBehavior: Bound
++
++// The password prompt for polkit (apps asking for root), in place of GNOME's.
++// The app asking comes from the polkit-asker service in the NixOS config
++// (system/polkit-asker.sh), which writes it to /run/polkit-asker/asker: polkit
++// tells the prompt who asks, but Quickshell doesn't pass that on.
++
++import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Quickshell.Hyprland
++import Quickshell.Io
++import Quickshell.Wayland
++import Quickshell.Widgets
++import Quickshell.Services.Polkit
++import M3Shapes
++import Caelestia.Config
++import Caelestia.Scheme
++import qs.components
++import qs.components.containers
++import qs.components.controls
++import qs.components.effects
++import qs.services
++
++Scope {
++    id: root
++
++    // Null as soon as the request is over, while the prompt fades out
++    readonly property AuthFlow flow: agent.flow
++    property bool open
++    property real shown: open ? 1 : 0
++
++    // Kept while the prompt fades out
++    property string message
++    property string actionId
++    property ShellScreen screen
++
++    // Who asks, from polkit-asker
++    property string app
++    property string description
++    readonly property DesktopEntry entry: app ? DesktopEntries.heuristicLookup(app) : null
++    readonly property string appName: entry?.name ?? (app ? app.charAt(0).toUpperCase() + app.slice(1) : "")
++    readonly property string appIcon: entry?.icon ? Quickshell.iconPath(entry.icon, true) : ""
++
++    property bool submitted
++    property int shakes
++    // The shapes typed characters take before they settle into dots, shuffled
++    // for each prompt like the lock screen does
++    property list<int> shapeQueue
++
++    function shuffleShapes(): void {
++        const shapes = [MaterialShape.Slanted, MaterialShape.Arch, MaterialShape.Fan, MaterialShape.Arrow, MaterialShape.SemiCircle, MaterialShape.Triangle, MaterialShape.Diamond, MaterialShape.ClamShell, MaterialShape.Pentagon, MaterialShape.Gem, MaterialShape.Sunny, MaterialShape.VerySunny, MaterialShape.Cookie4Sided, MaterialShape.Ghostish, MaterialShape.SoftBurst];
++        for (let i = shapes.length - 1; i > 0; i--) {
++            const j = Math.floor(Math.random() * (i + 1));
++            [shapes[i], shapes[j]] = [shapes[j], shapes[i]];
++        }
++        root.shapeQueue = shapes;
++    }
++
++    function cancel(): void {
++        if (root.flow && !root.flow.isCompleted)
++            root.flow.cancelAuthenticationRequest();
++    }
++
++    function submit(text: string): void {
++        if (!root.flow || !root.flow.isResponseRequired || !text)
++            return;
++        root.submitted = true;
++        root.flow.submit(text);
++    }
++
++    Behavior on shown {
++        Anim {
++            type: Anim.DefaultEffects
++        }
++    }
++
++    // Keybinds off while the prompt is open: the polkit submap (in
++    // dots/hypr/hyprland/polkit.lua) has only Escape, to leave it
++    onOpenChanged: Hypr.dispatch(`hl.dsp.submap("${root.open ? "polkit" : "reset"}")`)
++    // Out of it if the shell stopped with the prompt open
++    Component.onCompleted: Hypr.extras.message('eval if hl.get_current_submap() == "polkit" then hl.dispatch(hl.dsp.submap("reset")) end')
++
++    PolkitAgent {
++        id: agent
++
++        onAuthenticationRequestStarted: {
++            const flow = agent.flow;
++            root.message = flow?.message ?? "";
++            root.actionId = flow?.actionId ?? "";
++            root.app = "";
++            root.description = "";
++            root.submitted = false;
++            root.shuffleShapes();
++            root.screen = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
++            root.open = true;
++            askerTimer.attempts = 0;
++            askerTimer.restart();
++        }
++        onFlowChanged: {
++            if (!agent.flow)
++                root.open = false;
++        }
++    }
++
++    Connections {
++        function onAuthenticationFailed(): void {
++            root.submitted = false;
++            root.shakes++;
++        }
++
++        function onIsResponseRequiredChanged(): void {
++            if (root.flow?.isResponseRequired)
++                root.submitted = false;
++        }
++
++        target: root.flow
++        ignoreUnknownSignals: true
++    }
++
++    // polkit-asker writes the file as the prompt opens: look a few times
++    Timer {
++        id: askerTimer
++
++        property int attempts
++
++        interval: attempts < 5 ? 100 : 400
++        onTriggered: {
++            attempts++;
++            askerFile.reload();
++        }
++    }
++
++    FileView {
++        id: askerFile
++
++        path: "/run/polkit-asker/asker"
++        printErrors: false
++        onLoaded: {
++            const lines = text().split("\n");
++            const fresh = Math.abs(Date.now() / 1000 - Number(lines[0])) < 15;
++            // The same message as this prompt's, so it's about this request
++            if (fresh && lines.length >= 5 && lines[2] === root.message.replace(/[\n\t]/g, " ")) {
++                root.app = lines[3];
++                root.description = lines[4];
++            } else if (root.open && askerTimer.attempts < 8) {
++                askerTimer.restart();
++            }
++        }
++        onLoadFailed: {
++            if (root.open && askerTimer.attempts < 8)
++                askerTimer.restart();
++        }
++    }
++
++    // Dims the other screens, and keeps clicks from them
++    LazyLoader {
++        active: root.open || root.shown > 0
++
++        Variants {
++            model: Quickshell.screens.filter(s => s !== root.screen)
++
++            StyledWindow {
++                required property ShellScreen modelData
++
++                screen: modelData
++                name: "polkit-dim"
++                animType: StyledWindow.NoAnim
++
++                anchors.left: true
++                anchors.right: true
++                anchors.top: true
++                anchors.bottom: true
++
++                WlrLayershell.layer: WlrLayer.Overlay
++                WlrLayershell.exclusionMode: ExclusionMode.Ignore
++                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
++                mask: root.open ? null : dimEmpty
++
++                Region {
++                    id: dimEmpty
++                }
++
++                Rectangle {
++                    anchors.fill: parent
++                    color: Qt.alpha("black", 0.45 * root.shown)
++
++                    MouseArea {
++                        anchors.fill: parent
++                    }
++                }
++            }
++        }
++    }
++
++    LazyLoader {
++        active: root.open || root.shown > 0
++
++        StyledWindow {
++            id: win
++
++            screen: root.screen
++            name: "polkit"
++            animType: StyledWindow.NoAnim
++
++            anchors.left: true
++            anchors.right: true
++            anchors.top: true
++            anchors.bottom: true
++
++            WlrLayershell.layer: WlrLayer.Overlay
++            WlrLayershell.exclusionMode: ExclusionMode.Ignore
++            WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
++            mask: root.open ? null : empty
++
++            Region {
++                id: empty
++            }
++
++            // Dims the screen, and keeps clicks from what's under the prompt
++            Rectangle {
++                anchors.fill: parent
++                color: Qt.alpha("black", 0.45 * root.shown)
++
++                MouseArea {
++                    anchors.fill: parent
++                    onClicked: input.forceActiveFocus()
++                }
++            }
++
++            Item {
++                id: card
++
++                property real shake
++
++                anchors.centerIn: parent
++                anchors.horizontalCenterOffset: shake
++                implicitWidth: 440
++                implicitHeight: content.implicitHeight + Tokens.padding.extraLarge * 2
++
++                opacity: root.shown
++                scale: 0.9 + 0.1 * root.shown
++
++                Connections {
++                    function onShakesChanged(): void {
++                        shakeAnim.restart();
++                    }
++
++                    target: root
++                }
++
++                SequentialAnimation {
++                    id: shakeAnim
++
++                    NumberAnimation {
++                        target: card
++                        property: "shake"
++                        to: -12
++                        duration: 55
++                        easing.type: Easing.OutSine
++                    }
++                    NumberAnimation {
++                        target: card
++                        property: "shake"
++                        to: 10
++                        duration: 55
++                        easing.type: Easing.OutSine
++                    }
++                    NumberAnimation {
++                        target: card
++                        property: "shake"
++                        to: -7
++                        duration: 55
++                        easing.type: Easing.OutSine
++                    }
++                    NumberAnimation {
++                        target: card
++                        property: "shake"
++                        to: 4
++                        duration: 55
++                        easing.type: Easing.OutSine
++                    }
++                    NumberAnimation {
++                        target: card
++                        property: "shake"
++                        to: 0
++                        duration: 55
++                        easing.type: Easing.OutSine
++                    }
++                }
++
++                Elevation {
++                    anchors.fill: background
++                    radius: background.radius
++                    level: 3
++                }
++
++                StyledRect {
++                    id: background
++
++                    anchors.fill: parent
++                    radius: Tokens.rounding.extraLarge
++                    color: Colours.palette.surfaceContainer
++                }
++
++                ColumnLayout {
++                    id: content
++
++                    anchors.left: parent.left
++                    anchors.right: parent.right
++                    anchors.verticalCenter: parent.verticalCenter
++                    anchors.margins: Tokens.padding.extraLarge
++
++                    spacing: Tokens.spacing.medium
++
++                    // The app's icon with a lock on it, or just the lock
++                    Item {
++                        Layout.alignment: Qt.AlignHCenter
++                        Layout.bottomMargin: Tokens.spacing.small
++                        implicitWidth: 64
++                        implicitHeight: 64
++
++                        StyledRect {
++                            anchors.fill: parent
++                            radius: Tokens.rounding.full
++                            color: Colours.palette.primaryContainer
++                            visible: !root.appIcon
++                        }
++
++                        MaterialIcon {
++                            anchors.centerIn: parent
++                            visible: !root.appIcon
++                            text: "shield_lock"
++                            color: Colours.palette.onPrimaryContainer
++                            fill: 1
++                            fontStyle: Tokens.font.icon.builders.large.scale(1.5).build()
++                        }
++
++                        IconImage {
++                            anchors.fill: parent
++                            visible: !!root.appIcon
++                            asynchronous: true
++                            source: root.appIcon
++                            implicitSize: 64
++                        }
++
++                        StyledRect {
++                            anchors.right: parent.right
++                            anchors.bottom: parent.bottom
++                            anchors.margins: -4
++                            implicitWidth: 28
++                            implicitHeight: 28
++                            radius: Tokens.rounding.full
++                            color: Colours.palette.primary
++                            border.width: 3
++                            border.color: Colours.palette.surfaceContainer
++                            visible: !!root.appIcon
++
++                            MaterialIcon {
++                                anchors.centerIn: parent
++                                text: "lock"
++                                color: Colours.palette.onPrimary
++                                fill: 1
++                                fontStyle: Tokens.font.icon.small
++                            }
++                        }
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        wrapMode: Text.Wrap
++                        animate: true
++                        text: root.appName ? `${root.appName} is asking for root` : "Authentication required"
++                        font: Tokens.font.title.builders.medium.weight(Font.DemiBold).build()
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        wrapMode: Text.Wrap
++                        text: root.description || root.message
++                        color: Colours.palette.onSurfaceVariant
++                        font: Tokens.font.body.medium
++                    }
++
++                    // The prompt's own message, when a description took its place
++                    StyledText {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        wrapMode: Text.Wrap
++                        visible: !!root.description
++                        text: root.message
++                        color: Colours.palette.outline
++                        font: Tokens.font.body.small
++                    }
++
++                    // Who to authenticate as: click to switch, if there's a choice
++                    StyledText {
++                        id: identity
++
++                        readonly property var identities: root.flow?.identities ?? []
++                        readonly property var selected: root.flow?.selectedIdentity ?? null
++                        readonly property bool choice: identities.length > 1
++
++                        Layout.alignment: Qt.AlignHCenter
++                        visible: !!selected
++                        text: selected ? `as ${selected.displayName || selected.id}` + (choice ? "  ▾" : "") : ""
++                        color: identityArea.containsMouse ? Colours.palette.primary : Colours.palette.outline
++                        font: Tokens.font.body.small
++
++                        MouseArea {
++                            id: identityArea
++
++                            anchors.fill: parent
++                            anchors.margins: -Tokens.padding.small
++                            enabled: identity.choice
++                            hoverEnabled: true
++                            cursorShape: Qt.PointingHandCursor
++                            onClicked: {
++                                const i = identity.identities.indexOf(identity.selected);
++                                root.flow.selectedIdentity = identity.identities[(i + 1) % identity.identities.length];
++                            }
++                        }
++                    }
++
++                    // The password, shown as dots unless polkit asks for something visible
++                    FocusScope {
++                        id: field
++
++                        focus: true
++                        Layout.topMargin: Tokens.spacing.small
++                        Layout.fillWidth: true
++                        implicitHeight: 52
++
++                        readonly property bool error: !!root.flow?.supplementaryIsError || (!!root.flow?.failed && !root.submitted && !input.text)
++
++                        StyledRect {
++                            anchors.fill: parent
++                            radius: Tokens.rounding.full
++                            color: Colours.palette.surfaceContainerHigh
++                            border.width: input.activeFocus || field.error ? 2 : 1
++                            border.color: field.error ? Colours.palette.error : input.activeFocus ? Colours.palette.primary : Colours.palette.outlineVariant
++
++                            Behavior on border.color {
++                                CAnim {}
++                            }
++                        }
++
++                        TextInput {
++                            id: input
++
++                            anchors.fill: parent
++                            anchors.leftMargin: Tokens.padding.large
++                            anchors.rightMargin: Tokens.padding.large
++                            verticalAlignment: TextInput.AlignVCenter
++                            focus: true
++                            enabled: !root.submitted
++                            echoMode: root.flow?.responseVisible ? TextInput.Normal : TextInput.Password
++                            // Drawn as dots below instead, unless it's visible
++                            opacity: root.flow?.responseVisible ? 1 : 0
++                            color: Colours.palette.onSurface
++                            selectionColor: Colours.palette.primary
++                            font: Tokens.font.body.medium
++
++                            // The window is made after the prompt opens: take the keyboard then,
++                            // and again once the compositor has given it to the window
++                            Component.onCompleted: {
++                                forceActiveFocus();
++                                focusTimer.start();
++                            }
++
++                            Timer {
++                                id: focusTimer
++
++                                interval: 100
++                                onTriggered: input.forceActiveFocus()
++                            }
++
++                            Keys.onReturnPressed: root.submit(input.text)
++                            Keys.onEnterPressed: root.submit(input.text)
++                            Keys.onEscapePressed: root.cancel()
++
++                            Connections {
++                                function onSubmittedChanged(): void {
++                                    if (root.submitted)
++                                        input.clear();
++                                    else
++                                        input.forceActiveFocus();
++                                }
++
++                                function onOpenChanged(): void {
++                                    input.clear();
++                                    if (root.open)
++                                        input.forceActiveFocus();
++                                }
++
++                                target: root
++                            }
++                        }
++
++                        StyledText {
++                            anchors.centerIn: parent
++                            text: {
++                                if (root.submitted)
++                                    return "Checking…";
++                                const prompt = (root.flow?.inputPrompt ?? "").replace(/:\s*$/, "");
++                                return prompt || "Password";
++                            }
++                            color: Colours.palette.outline
++                            font: Tokens.font.body.medium
++                            opacity: input.text ? 0 : 1
++
++                            Behavior on opacity {
++                                Anim {
++                                    type: Anim.DefaultEffects
++                                }
++                            }
++                        }
++
++                        // The password as shapes that settle into dots, as on the lock
++                        // screen (modules/lock/center/InputField.qml)
++                        Item {
++                            id: charClip
++
++                            anchors.fill: parent
++                            anchors.leftMargin: Tokens.padding.large
++                            anchors.rightMargin: Tokens.padding.large
++                            visible: !root.flow?.responseVisible
++                            clip: true
++
++                            ListView {
++                                id: charList
++
++                                property int lastLength
++
++                                readonly property int fullWidth: {
++                                    let w = (count - 1) * spacing;
++                                    for (let i = 0; i < count; i++)
++                                        w += (itemAtIndex(i)?.nonAnimWidthScale ?? 1) * implicitHeight;
++                                    return w + implicitHeight; // Extra padding at ends
++                                }
++
++                                function bindImWidth(): void {
++                                    imWidthBehavior.enabled = false;
++                                    implicitWidth = Qt.binding(() => fullWidth);
++                                    imWidthBehavior.enabled = true;
++                                }
++
++                                anchors.centerIn: parent
++                                anchors.horizontalCenterOffset: implicitWidth > charClip.width ? -(implicitWidth - charClip.width) / 2 : 0
++
++                                implicitWidth: fullWidth
++                                implicitHeight: Tokens.font.body.medium.pointSize
++
++                                orientation: Qt.Horizontal
++                                spacing: Tokens.spacing.extraSmall
++                                interactive: false
++
++                                // Positions, not the characters: the password stays in the field alone
++                                model: ScriptModel {
++                                    values: Array.from({ length: input.length }, (_, i) => i)
++                                }
++
++                                Connections {
++                                    function onLengthChanged(): void {
++                                        if (input.length > charList.lastLength)
++                                            charList.bindImWidth();
++                                        else if (input.length === 0)
++                                            charList.implicitWidth = charList.implicitWidth;
++                                        charList.lastLength = input.length;
++                                    }
++
++                                    target: input
++                                }
++
++                                delegate: Item {
++                                    id: char
++
++                                    required property int index
++                                    property real nonAnimWidthScale: 1
++
++                                    implicitHeight: charList.implicitHeight
++
++                                    ListView.onRemove: {
++                                        initAnim.stop();
++                                        removeAnim.start();
++                                    }
++
++                                    SequentialAnimation {
++                                        id: initAnim
++
++                                        running: true
++
++                                        ParallelAnimation {
++                                            Anim {
++                                                target: char
++                                                property: "opacity"
++                                                from: 0
++                                                to: 1
++                                                type: Anim.DefaultEffects
++                                            }
++                                            Anim {
++                                                target: char
++                                                property: "scale"
++                                                from: 0
++                                                to: 1
++                                                type: Anim.FastSpatial
++                                            }
++                                            Anim {
++                                                target: char
++                                                property: "implicitWidth"
++                                                from: charList.implicitHeight
++                                                to: charList.implicitHeight * 1.3
++                                                type: Anim.DefaultEffects
++                                            }
++                                            PropertyAction {
++                                                target: char
++                                                property: "nonAnimWidthScale"
++                                                value: 1.5
++                                            }
++                                        }
++                                        PauseAnimation {
++                                            duration: 180 * Tokens.anim.durations.scale
++                                        }
++                                        PropertyAction {
++                                            target: charShape
++                                            property: "shape"
++                                            value: MaterialShape.Circle
++                                        }
++                                        ParallelAnimation {
++                                            Anim {
++                                                target: charShape
++                                                property: "scale"
++                                                to: 2 / 3
++                                                type: Anim.FastSpatial
++                                            }
++                                            Anim {
++                                                target: char
++                                                property: "implicitWidth"
++                                                to: charList.implicitHeight
++                                                type: Anim.DefaultEffects
++                                            }
++                                            PropertyAction {
++                                                target: char
++                                                property: "nonAnimWidthScale"
++                                                value: 1
++                                            }
++                                        }
++                                    }
++
++                                    SequentialAnimation {
++                                        id: removeAnim
++
++                                        PropertyAction {
++                                            target: char
++                                            property: "ListView.delayRemove"
++                                            value: true
++                                        }
++                                        ParallelAnimation {
++                                            Anim {
++                                                type: Anim.DefaultEffects
++                                                target: char
++                                                property: "opacity"
++                                                to: 0
++                                            }
++                                            Anim {
++                                                target: char
++                                                property: "scale"
++                                                to: 0.5
++                                            }
++                                        }
++                                        PropertyAction {
++                                            target: char
++                                            property: "ListView.delayRemove"
++                                            value: false
++                                        }
++                                    }
++
++                                    MaterialShape {
++                                        id: charShape
++
++                                        anchors.centerIn: parent
++                                        implicitSize: charList.implicitHeight * 1.5
++                                        shape: root.shapeQueue[char.index % root.shapeQueue.length] ?? MaterialShape.Circle
++                                        color: Colours.palette.onSurface
++
++                                        Behavior on color {
++                                            CAnim {}
++                                        }
++                                    }
++                                }
++
++                                Behavior on implicitWidth {
++                                    id: imWidthBehavior
++
++                                    Anim {}
++                                }
++                            }
++                        }
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        wrapMode: Text.Wrap
++                        visible: !!text
++                        text: {
++                            const extra = root.flow?.supplementaryMessage ?? "";
++                            if (extra)
++                                return extra;
++                            if (root.flow?.failed && !root.submitted)
++                                return "Wrong password, try again";
++                            return "";
++                        }
++                        color: root.flow?.supplementaryIsError || root.flow?.failed ? Colours.palette.error : Colours.palette.onSurfaceVariant
++                        font: Tokens.font.body.small
++                    }
++
++                    RowLayout {
++                        Layout.topMargin: Tokens.spacing.small
++                        Layout.fillWidth: true
++                        spacing: Tokens.spacing.medium
++
++                        TextButton {
++                            Layout.fillWidth: true
++                            Layout.minimumHeight: Tokens.font.body.medium.pointSize + Tokens.padding.medium * 2
++                            inactiveColour: Colours.palette.secondaryContainer
++                            inactiveOnColour: Colours.palette.onSecondaryContainer
++                            text: "Cancel"
++
++                            onClicked: root.cancel()
++                        }
++
++                        TextButton {
++                            Layout.fillWidth: true
++                            Layout.minimumHeight: Tokens.font.body.medium.pointSize + Tokens.padding.medium * 2
++                            inactiveColour: Colours.palette.primary
++                            inactiveOnColour: Colours.palette.onPrimary
++                            text: "Authenticate"
++                            disabled: root.submitted || input.length === 0
++
++                            onClicked: root.submit(input.text)
++                        }
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        Layout.topMargin: Tokens.spacing.small
++                        horizontalAlignment: Text.AlignHCenter
++                        elide: Text.ElideMiddle
++                        text: root.actionId
++                        color: Colours.palette.outlineVariant
++                        font: Tokens.font.label.small
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/shell.qml b/shell.qml
+index cc9a1b7..588cbdc 100644
+--- a/shell.qml
++++ b/shell.qml
+@@ -11,6 +11,7 @@ import qs.services
+ import qs.modules.background
+ import qs.modules.drawers
+ import qs.modules.lock
++import qs.modules.polkit
+ import qs.daemons
+ 
+ ShellRoot {
+@@ -49,6 +50,9 @@ ShellRoot {
+         sourceComponent: Lock {}
+     }
+ 
++    // Password prompts for polkit
++    Polkit {}
++
+     // Daemons
+     Shortcuts {}
+     IpcReceiver {}
