@@ -26,6 +26,11 @@ question, stop there.
     `GIT_SSH_COMMAND='ssh -i /home/larke/.ssh/id_ed25519 -o BatchMode=yes'`.
     As root it skips `sudo`. It commits everything, then pulls with a rebase
     before pushing, and stops without pushing if the rebase clashes.
+- Calling `rebuild __root` skips the toast `rebuild` sends at the end. When the
+  task rebuilt, send it yourself, as my user, in the same background command once
+  `run0` returns: `caelestia shell ipc toaster success "Rebuild finished" "Took 1m02s" check`,
+  or if it failed `caelestia shell ipc toaster error "Rebuild failed" "<what failed>" error`.
+  If that fails, use `notify-send -a NixOS "<title>" "<text>"`, as `rebuild` does.
 - The other machine may have pushed: before editing, run `nixgit state` as my
   user. If it says `behind`, pull in the root script before the edit is applied
   (`<path of nixgit> sync` after `<path of nixgit> fetch`), or ask me first if
