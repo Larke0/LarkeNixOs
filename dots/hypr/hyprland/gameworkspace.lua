@@ -492,20 +492,61 @@ local function pids_of(windows, except)
 	return pids
 end
 
--- Right after window.open, Hyprland takes fullscreen away from the window a new
--- one opens over. For a window about to be moved away, this has it skip that,
--- and leave focus where it is, then puts the setting back.
-local fullscreen_timer
+-- Adding a tiled window to a workspace takes fullscreen away from the window it
+-- opens over, before window.open. So window.open_early saves the fullscreen
+-- state of the windows there, for move_off to put back.
+local fullscreen_before = { owner = nil, modes = {} }
 
-local function keep_fullscreen()
-	if fullscreen_timer then
+hl.on("window.open_early", function(win)
+	fullscreen_before = { owner = win and win.address, modes = {} }
+	local ws = win and win.workspace and win.workspace.name
+	if ws ~= GAMES and ws ~= HEROIC then
 		return
 	end
-	local before = hl.get_config("misc.on_focus_under_fullscreen")
-	hl.config({ misc = { on_focus_under_fullscreen = 0 } })
-	fullscreen_timer = hl.timer(function()
-		fullscreen_timer = nil
-		hl.config({ misc = { on_focus_under_fullscreen = before } })
+	for _, w in ipairs(windows_on(ws)) do
+		if w.address ~= win.address and (w.fullscreen or 0) ~= 0 then
+			fullscreen_before.modes[w.address] = { internal = w.fullscreen, client = w.fullscreen_client or 0 }
+		end
+	end
+end)
+
+local setting_timer
+
+-- Moves a new window off games or heroic, from window.open. First it puts the
+-- fullscreen back, and has Hyprland open the window behind it, without focus:
+-- right after window.open, Hyprland reads on_focus_under_fullscreen. Then it
+-- moves the window, once it has opened, so focus never goes to it, which would
+-- also switch to its new workspace.
+local function move_off(win, workspace, follow)
+	if fullscreen_before.owner == win.address then
+		for address, modes in pairs(fullscreen_before.modes) do
+			hl.dispatch(hl.dsp.window.fullscreen_state({
+				internal = modes.internal,
+				client = modes.client,
+				action = "set",
+				window = "address:" .. address,
+			}))
+		end
+	end
+	fullscreen_before = { owner = nil, modes = {} }
+
+	if not setting_timer then
+		local before = hl.get_config("misc.on_focus_under_fullscreen")
+		hl.config({ misc = { on_focus_under_fullscreen = 0 } })
+		setting_timer = hl.timer(function()
+			setting_timer = nil
+			hl.config({ misc = { on_focus_under_fullscreen = before } })
+		end, { timeout = 1, type = "oneshot" })
+	end
+
+	hl.timer(function()
+		if not hl.get_window("address:" .. win.address) then
+			return -- Closed already
+		end
+		if follow then
+			prepare_switch(GAMES)
+		end
+		move_window(win, workspace, follow)
 	end, { timeout = 1, type = "oneshot" })
 end
 
@@ -517,12 +558,7 @@ local function sort_new_window(win)
 
 	if started_by(win.pid, pids_of(hl.get_windows({ class = HEROIC_CLASS }), win)) then
 		if ws == HEROIC then
-			keep_fullscreen()
-			local follow = current_name() == HEROIC
-			if follow then
-				prepare_switch(GAMES)
-			end
-			move_window(win, "name:" .. GAMES, follow)
+			move_off(win, "name:" .. GAMES, current_name() == HEROIC)
 		end
 		return
 	end
@@ -533,8 +569,7 @@ local function sort_new_window(win)
 
 	local back = last.normal and (tonumber(last.normal) or "name:" .. last.normal) or workspaces.first_empty()
 	if back then
-		keep_fullscreen()
-		move_window(win, back, false)
+		move_off(win, back, false)
 	end
 end
 
