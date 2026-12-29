@@ -450,6 +450,75 @@ end
 -- Events
 -- -----------------------------------------------------------------------------
 
+-- New windows that open on games or heroic. Only games belong there, so:
+--   - Windows Heroic starts (launchers, loading screens, games) go to games.
+--   - Windows started by a window already on that workspace, such as a game's
+--     own popups, stay.
+--   - Others go to the workspace SUPER + G goes back to.
+
+local function parent_pid(pid)
+	local file = io.open("/proc/" .. pid .. "/stat", "r")
+	if not file then
+		return nil
+	end
+	local stat = file:read("*l")
+	file:close()
+	-- The process name in brackets can have spaces and brackets in it, so this
+	-- reads after the last ")"
+	return tonumber(stat and stat:match("%)%s+%S+%s+(%d+)[^)]*$"))
+end
+
+-- Whether pid is in pids, or was started by one of them
+local function started_by(pid, pids)
+	for _ = 1, 64 do
+		if not pid or pid <= 1 then
+			return false
+		end
+		if pids[pid] then
+			return true
+		end
+		pid = parent_pid(pid)
+	end
+	return false
+end
+
+local function pids_of(windows, except)
+	local pids = {}
+	for _, w in ipairs(windows) do
+		if w.address ~= except.address and w.pid and w.pid > 0 then
+			pids[w.pid] = true
+		end
+	end
+	return pids
+end
+
+local function sort_new_window(win)
+	local ws = win.workspace and win.workspace.name
+	if (ws ~= GAMES and ws ~= HEROIC) or win.initial_class == HEROIC_CLASS then
+		return
+	end
+
+	if started_by(win.pid, pids_of(hl.get_windows({ class = HEROIC_CLASS }), win)) then
+		if ws == HEROIC then
+			local follow = current_name() == HEROIC
+			if follow then
+				prepare_switch(GAMES)
+			end
+			move_window(win, "name:" .. GAMES, follow)
+		end
+		return
+	end
+
+	if started_by(win.pid, pids_of(windows_on(ws), win)) then
+		return
+	end
+
+	local back = last.normal and (tonumber(last.normal) or "name:" .. last.normal) or workspaces.first_empty()
+	if back then
+		move_window(win, back, false)
+	end
+end
+
 hl.on("window.open", function(win)
 	if not win then
 		return
@@ -459,11 +528,14 @@ hl.on("window.open", function(win)
 		heroic_timeout = nil
 		show_heroic(win)
 	elseif is_saved(win) then
-		if #windows_on(GAMES) == 0 then
+		local ws = win.workspace and win.workspace.name
+		if #windows_on(GAMES) == 0 or ws == HEROIC then
 			move_to_games(win)
-		elseif win.workspace and win.workspace.name == GAMES then
+		elseif ws == GAMES then
 			fullscreen(win, "set") -- opened there, such as after its launcher
 		end
+	else
+		sort_new_window(win)
 	end
 end)
 
