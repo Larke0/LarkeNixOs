@@ -5,6 +5,13 @@
 # goes to the other machine, like Super does. Inputs also count as
 # activity, like the keyboard and mouse. Also notifies about connecting,
 # disconnecting and low battery.
+#
+# Home together with another button:
+#   Home + View (Select)  closes the game, after asking (SUPER + ALT + H)
+#   Home + Menu (Start)   presses Home for Steam, which opens its menu
+#   Home + others         go to Steam as they are, for its own shortcuts, such as
+#                         Home + X for the on-screen keyboard
+import json
 import os
 import subprocess
 import threading
@@ -13,6 +20,9 @@ import time
 from evdev import InputDevice, UInput, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
+DPAD = (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y)
+MOONLIGHT_CLASS = "com.moonlight_stream.Moonlight"
+STEAM_TAP = 0.1             # how long Home is pressed for Steam
 HOLD_SECONDS = 0.5          # holding Home this long opens the recorder instead
 KEY_DELAY = 0.03            # seconds between the keys of a shortcut
 RECORDER_HOLD = 0.7         # hold SUPER + G this long, over HOLD_MS in gameworkspace.lua
@@ -54,37 +64,110 @@ keyboard = create_keyboard()
 keyboard_lock = threading.Lock()
 
 
-def press_with_super(key, seconds=KEY_DELAY):
-    """Presses SUPER + key. Returns whether it could."""
+def press_with_super(*keys, seconds=KEY_DELAY):
+    """Presses SUPER + keys, the last one for that long. Returns whether it could."""
     if keyboard is None:
         return False
     with keyboard_lock:
         try:
-            for code, value, wait in (
-                (ecodes.KEY_LEFTMETA, 1, KEY_DELAY),
-                (key, 1, seconds),
-                (key, 0, KEY_DELAY),
-                (ecodes.KEY_LEFTMETA, 0, KEY_DELAY),
-            ):
-                keyboard.write(ecodes.EV_KEY, code, value)
+            keys = (ecodes.KEY_LEFTMETA, *keys)
+            for key in keys:
+                keyboard.write(ecodes.EV_KEY, key, 1)
                 keyboard.syn()
-                time.sleep(wait)
+                time.sleep(seconds if key == keys[-1] else KEY_DELAY)
+            for key in reversed(keys):
+                keyboard.write(ecodes.EV_KEY, key, 0)
+                keyboard.syn()
+                time.sleep(KEY_DELAY)
         except OSError:
             return False
     return True
 
 
-# Both shortcuts are defined in dots/hypr/hyprland/gameworkspace.lua. Without the
+# These shortcuts are defined in dots/hypr/hyprland/gameworkspace.lua. Without the
 # virtual keyboard, these do the same thing directly, always on this machine.
 
 def open_recorder():
-    if not press_with_super(ecodes.KEY_G, RECORDER_HOLD):
+    if not press_with_super(ecodes.KEY_G, seconds=RECORDER_HOLD):
         subprocess.Popen(["gsr-ui-cli", "toggle-show"])
 
 
 def toggle_big_picture():
     if not press_with_super(ecodes.KEY_H):
         subprocess.Popen(["hyprctl", "eval", "toggle_big_picture()"], stdout=subprocess.DEVNULL)
+
+
+def close_game():
+    press_with_super(ecodes.KEY_LEFTALT, ecodes.KEY_H)
+
+
+def in_moonlight():
+    try:
+        window = subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, timeout=0.5).stdout
+        return json.loads(window).get("class") == MOONLIGHT_CLASS
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+
+
+class Home:
+    """The Home button of one controller, with the copy it forwards to."""
+
+    def __init__(self, ui):
+        self.ui = ui
+        self.timer = None     # running while Home is held, until it opens the recorder
+        self.waiting = False  # Home is down, and nothing was pressed with it yet
+        self.sent = False     # Steam was told Home is down
+        self.swallowed = set()  # buttons whose release Steam shouldn't see either
+
+    def send(self, value):
+        self.ui.write(ecodes.EV_KEY, BTN_MODE, value)
+        self.ui.syn()
+
+    def handle(self, ev):
+        """Returns whether ev was dealt with, so it isn't forwarded."""
+        if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
+            if ev.value == 1:
+                self.waiting = True
+                self.timer = threading.Timer(HOLD_SECONDS, open_recorder)
+                self.timer.start()
+            elif ev.value == 0:
+                if self.sent:
+                    self.send(0)
+                elif self.waiting and self.timer.is_alive():
+                    self.timer.cancel()
+                    # In its own thread, so the other buttons aren't delayed
+                    threading.Thread(target=toggle_big_picture, daemon=True).start()
+                self.waiting = self.sent = False
+            return True
+
+        if ev.type == ecodes.EV_KEY and ev.value == 0 and ev.code in self.swallowed:
+            self.swallowed.discard(ev.code)
+            return True
+
+        pressed = (ev.type == ecodes.EV_KEY and ev.value == 1) or (
+            ev.type == ecodes.EV_ABS and ev.code in DPAD and ev.value != 0)
+        if pressed and self.waiting and self.timer.is_alive():
+            self.timer.cancel()
+            self.waiting = False
+            return self.combine(ev)
+        return False
+
+    def combine(self, ev):
+        if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_SELECT:
+            self.swallowed.add(ev.code)
+            threading.Thread(target=close_game, daemon=True).start()
+            return True
+        # In Moonlight, the other machine's copy of this script does this part
+        if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_START and not in_moonlight():
+            self.swallowed.add(ev.code)
+            self.send(1)
+            time.sleep(STEAM_TAP)
+            self.send(0)
+            return True
+        self.send(1)
+        self.sent = True
+        time.sleep(KEY_DELAY)
+        return False
 
 
 class Activity:
@@ -147,19 +230,11 @@ def watch(path):
             notify("Controller connected", dev.name)
 
         activity = Activity(dev)
-        hold = None  # running while Home is held, until it opens the recorder
+        home = Home(ui)
         for ev in dev.read_loop():
             activity.handle(ev)
-            if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
-                if ev.value == 1:
-                    hold = threading.Timer(HOLD_SECONDS, open_recorder)
-                    hold.start()
-                elif ev.value == 0 and hold and hold.is_alive():
-                    hold.cancel()
-                    # In its own thread, so the other buttons aren't delayed
-                    threading.Thread(target=toggle_big_picture, daemon=True).start()
-                continue  # swallow Home, don't forward it
-            ui.write_event(ev)
+            if not home.handle(ev):
+                ui.write_event(ev)
     except OSError:
         pass  # unplugged
     finally:

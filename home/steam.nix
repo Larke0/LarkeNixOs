@@ -1,9 +1,19 @@
 # Steam plugins
 { inputs, pkgs, ... }:
 
+let
+  millennium = inputs.nixos-millennium.packages.${pkgs.stdenv.hostPlatform.system};
+in
 {
   # Shows Steam's notifications through Caelestia instead of Steam's own popups
   programs.steam.plugins = [
-    inputs.nixos-millennium.packages.${pkgs.stdenv.hostPlatform.system}.steam-native-notifications
+    millennium.steam-native-notifications
+
+    # Asks to close the open game before starting another one in Big Picture
+    (millennium.starlight.buildStarlightPlugin {
+      pname = "steam-one-game";
+      version = "1.0.0";
+      src = ../modules/steam-one-game;
+    })
   ];
 }

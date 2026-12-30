@@ -490,6 +490,68 @@ function toggle_big_picture()
 	with_cooldown(switch_big_picture)
 end
 
+-- Closes everything on the games workspace. force: kill it instead of asking it
+-- to close. Global, because the Steam plugin in modules/steam-one-game calls it
+-- through hyprctl.
+function close_games(force)
+	for _, win in ipairs(windows_on(GAMES)) do
+		local window = "address:" .. win.address
+		if force then
+			hl.dispatch(hl.dsp.window.kill({ window = window }))
+		else
+			hl.dispatch(hl.dsp.window.close({ window = window }))
+		end
+	end
+end
+
+-- SUPER + ALT + H and the controller's Home + View: closes the game, if you press
+-- it again within CONFIRM_MS. If the game is still open after CLOSE_WAIT_MS, asks
+-- the same way whether to force it.
+local CONFIRM_MS = 6000
+local CLOSE_WAIT_MS = 8000
+local closing -- The game asked about: address, force and timer
+
+local function ask_to_close(game, force)
+	local this = { address = game.address, force = force }
+	this.timer = hl.timer(function()
+		if closing == this then
+			closing = nil
+		end
+	end, { timeout = CONFIRM_MS, type = "oneshot" })
+	closing = this
+	local name = game.title ~= "" and game.title or game.initial_title
+	if force then
+		notify(name .. " didn't close. Press again to force it")
+	else
+		notify("Close " .. name .. "? Press again to close it. Unsaved progress will be lost")
+	end
+end
+
+local function close_game()
+	local game = windows_on(GAMES)[1]
+	if not game then
+		notify("No games open")
+		return
+	end
+	if not (closing and closing.address == game.address) then
+		ask_to_close(game, false)
+		return
+	end
+
+	local force = closing.force
+	closing.timer:set_enabled(false)
+	closing = nil
+	close_games(force)
+	if not force then
+		hl.timer(function()
+			local still = hl.get_window("address:" .. game.address)
+			if still and not closing then
+				ask_to_close(still, true)
+			end
+		end, { timeout = CLOSE_WAIT_MS, type = "oneshot" })
+	end
+end
+
 -- -----------------------------------------------------------------------------
 -- Focus
 -- -----------------------------------------------------------------------------
@@ -866,6 +928,7 @@ hl.bind("SUPER + G", function()
 end)
 
 hl.bind("SUPER + H", toggle_big_picture)
+hl.bind("SUPER + ALT + H", close_game)
 hl.bind("SUPER + ALT + G", function()
 	without_switch_animation(edit_games)
 end)

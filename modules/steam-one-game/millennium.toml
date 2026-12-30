@@ -1,0 +1,13 @@
+[plugin]
+id = "larke.one-game"
+name = "One Game"
+version = "1.0.0"
+author = "Larke"
+description = "Starting a game in Big Picture while another is open asks to close that one first."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
