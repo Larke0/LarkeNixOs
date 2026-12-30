@@ -58,7 +58,7 @@ NAME_FILTER = ("controller", "gamepad")  # battery alerts only for matching mode
 
 started = time.monotonic()
 lock = threading.Lock()
-watched = set()             # event paths we are already handling
+watched = {}                # event path to inode, for devices we already looked at
 ours = set()                # event paths of virtual copies we created
 low_alerted = set()         # power supplies already alerted
 
@@ -350,16 +350,26 @@ class Activity:
             subprocess.Popen(["hyprctl", "eval", "hl.dispatch(hl.dsp.force_idle(0))"], stdout=subprocess.DEVNULL)
 
 
-def forget(path):
+def inode(path):
+    """Different for each device, unlike its path: that's used again by the next
+    device after one is unplugged."""
+    try:
+        return os.stat(path).st_ino
+    except OSError:
+        return None
+
+
+def forget(path, node):
     with lock:
-        watched.discard(path)
+        if watched.get(path) == node:
+            del watched[path]
 
 
-def watch(path):
+def watch(path, node):
     try:
         dev = InputDevice(path)
     except OSError:
-        forget(path)
+        forget(path, node)
         return
 
     # Not a gamepad: stays in `watched` so the scanner ignores it
@@ -407,8 +417,8 @@ def watch(path):
             except OSError:
                 pass
         dev.close()
-        if grabbed:
-            forget(path)
+        # Tries again if it's still there
+        forget(path, node)
 
 
 def read(path):
@@ -456,9 +466,10 @@ threading.Thread(target=battery_loop, daemon=True).start()
 
 while True:
     for path in list_devices():
+        node = inode(path)
         with lock:
-            if path in watched or path in ours:
+            if node is None or watched.get(path) == node or path in ours:
                 continue
-            watched.add(path)
-        threading.Thread(target=watch, args=(path,), daemon=True).start()
+            watched[path] = node
+        threading.Thread(target=watch, args=(path, node), daemon=True).start()
     time.sleep(2)

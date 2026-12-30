@@ -9,9 +9,13 @@ import { definePlugin, ffi } from 'millennium';
 const BIG_PICTURE_APP = 769;
 const SETTLE_MS = 300;
 const FIND_MS = 1000;
+const ANSWER_MS = 1000;
 
-const mainWindow = () => (window as any).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+const windows = () => (window as any).SteamUIStore?.WindowStore;
+const mainWindow = () => windows()?.GamepadUIMainWindowInstance;
 const navigation = () => (window as any).FocusNavController;
+// In ~/.local/share/Steam/logs/webhelper_js.txt
+const log = (text: string) => console.log(`[background-input] ${text}`);
 
 let focused = true;
 let asking = false;
@@ -25,8 +29,16 @@ async function refresh() {
 	}
 	asking = true;
 	try {
-		focused = (await ffi<[], string>('SteamFocused')()) !== 'no';
-	} catch {
+		// Not forever, or it would never ask again
+		const answer = await Promise.race([
+			ffi<[], string>('SteamFocused')(),
+			new Promise<string>((resolve) => setTimeout(() => resolve('no answer'), ANSWER_MS)),
+		]);
+		const now = answer !== 'no';
+		if (now !== focused || answer === 'no answer') log(`Steam focused: ${JSON.stringify(answer)}`);
+		focused = now;
+	} catch (error) {
+		log(`Couldn't ask whether Steam is focused: ${error}`);
 		focused = true;
 	} finally {
 		asking = false;
@@ -59,16 +71,18 @@ function watch() {
 	refreshSoon();
 }
 
-// Whether the button would go to Big Picture's own window
+const isOverlay = (instance: any): boolean => instance?.IsGamepadUIOverlayWindow?.() === true;
+
+// Whether the button would go to Big Picture, and not to Steam's overlay in a game
 function isForBigPicture(): boolean {
 	const main = mainWindow();
 	if (!main?.BrowserWindow || main.VirtualKeyboardManager?.IsShowingVirtualKeyboard?.Value) return false;
 	const nav = navigation();
 	// The Steam button, for a game's overlay
 	const app = nav.m_nSystemKeyAppIDHint;
-	if (app && app !== BIG_PICTURE_APP) return false;
+	if (app && app !== BIG_PICTURE_APP && windows().GetOverlayInstances?.(app)?.some(isOverlay)) return false;
 	const context = nav.GetActiveContext?.() ?? nav.m_LastActiveContext;
-	return !context || context.RootWindow === main.BrowserWindow;
+	return !isOverlay(context && windows().GetWindowInstanceFromWindow?.(context.RootWindow));
 }
 
 const dropped = new Set<number>();
@@ -84,6 +98,7 @@ function onButton(button: number, down: boolean): boolean {
 			dropped.delete(button);
 			return false;
 		}
+		if (!dropped.has(button)) log(`Dropped button ${button}`);
 		dropped.add(button);
 		return true;
 	} catch (error) {
@@ -96,7 +111,10 @@ export default definePlugin(() => {
 	let handle: any;
 	// Steam may still be starting, and Big Picture can open and close
 	const timer = setInterval(() => {
-		handle ??= navigation()?.SetCatchAllGamepadInput?.(onButton);
+		if (!handle) {
+			handle = navigation()?.SetCatchAllGamepadInput?.(onButton);
+			if (handle) log('Ready');
+		}
 		watch();
 	}, FIND_MS);
 	return {
