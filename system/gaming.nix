@@ -14,6 +14,7 @@
 
     # Steam with Millennium, which loads the plugins set in home/steam.nix
     package = pkgs.steamWithMillennium.override {
+      privateTmp = false; # Heroic's "Add to Steam" leaves a file in /tmp for Steam
       extraPkgs = pkgs: [ pkgs.directx-shader-compiler ];
       extraBwrapArgs = [ "--unsetenv TZDIR" ];
       extraEnv = {
