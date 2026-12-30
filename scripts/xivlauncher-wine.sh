@@ -1,11 +1,20 @@
-# Proton's wine, for XIVLauncher (packaged in home/ffxiv.nix, which sets $PROTON and
-# $RUNTIME). XIVLauncher runs it as wine64 for everything it does in the prefix.
+# Proton's wine, for XIVLauncher (packaged in home/ffxiv.nix, which sets $PROTON,
+# $RUNTIME and $SDL2). XIVLauncher runs it as wine64 for everything it does in the prefix.
 
 # Proton's wine is built for Steam's runtime. This gives it the runtime's libraries
 # through nix-ld, without steam-run's sandbox, so all of XIVLauncher's wine commands
 # share one wineserver
-export NIX_LD_LIBRARY_PATH="$RUNTIME/lib64:$RUNTIME/lib32${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
-export LD_LIBRARY_PATH="$RUNTIME/lib64:$RUNTIME/lib32${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export NIX_LD_LIBRARY_PATH="$RUNTIME/lib64:$RUNTIME/lib32:$SDL2/lib${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$RUNTIME/lib64:$RUNTIME/lib32:$SDL2/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# scripts/controller-home.py keeps each controller to itself and forwards it through a
+# virtual Xbox 360 pad. Only show wine that one, so the game doesn't pick the silent
+# original. When Steam Input is on, Steam hides the pad for its own, so leave that alone
+steam_hides=${SDL_GAMECONTROLLER_IGNORE_DEVICES:-}
+if [[ ${steam_hides,,} != *0x045e/0x028e* ]] \
+  && systemctl --user --quiet is-active controller-home.service 2>/dev/null; then
+  export SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x045e/0x028e
+fi
 
 # Wine 11's icu.dll is incomplete, which stops Dalamud's .NET. This makes .NET use
 # Windows' NLS instead, as it does on XIVLauncher's own wine, which has no icu.dll

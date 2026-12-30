@@ -4,7 +4,7 @@
 #   "ffxiv-reshade"  installs ReShade again. Presets are up to you
 #   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton, on Wayland (needed for
 #                    FSR 4 with OptiScaler, which is installed by hand), or --remove undoes it
-{ config, osConfig, pkgs, ... }:
+{ config, lib, osConfig, pkgs, ... }:
 
 let
   reshade = pkgs.writeShellApplication {
@@ -18,11 +18,13 @@ let
   # Proton's wine set up for XIVLauncher on NixOS: see the script
   wineWrapper = pkgs.writeShellApplication {
     name = "xivlauncher-wine";
-    runtimeInputs = with pkgs; [ coreutils gnugrep gnused procps ];
+    runtimeInputs = with pkgs; [ coreutils gnugrep gnused procps systemd ];
     runtimeEnv = {
       PROTON = "${proton}";
       # Steam's runtime, for the libraries Proton's wine expects
       RUNTIME = "${osConfig.programs.steam.package.run.fhsenv}/usr";
+      # Not in that runtime, and wine only finds controllers with it
+      SDL2 = "${lib.getLib pkgs.SDL2}";
     };
     text = builtins.readFile ../scripts/xivlauncher-wine.sh;
   };
