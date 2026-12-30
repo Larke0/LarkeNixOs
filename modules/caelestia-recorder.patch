@@ -1,3 +1,24 @@
+diff --git a/components/controls/StyledSlider.qml b/components/controls/StyledSlider.qml
+index 7bea610..74b30ca 100644
+--- a/components/controls/StyledSlider.qml
++++ b/components/controls/StyledSlider.qml
+@@ -18,6 +18,7 @@ Slider {
+     property int radius: Tokens.rounding.medium
+     property bool interactionOnMove: true
+     property real handleHeight
++    property bool instant // Without the animation, which can't keep up with constant changes
+     readonly property bool dragging: mouse.pressed
+ 
+     property color fgColour: enabled ? Colours.palette.primary : Qt.alpha(Colours.palette.onSurface, 0.38)
+@@ -28,6 +29,8 @@ Slider {
+ 
+     signal interaction(v: real)
+ 
++    onInstantChanged: widthBehavior.enabled = !instant
++
+     function snapPos(p: real): real {
+         if (stepSize <= 0)
+             return p;
 diff --git a/modules/bar/Bar.qml b/modules/bar/Bar.qml
 index 90166b0..2f45a3c 100644
 --- a/modules/bar/Bar.qml
@@ -192,10 +213,10 @@ index 0000000..b361a9b
 +}
 diff --git a/modules/recorder/Content.qml b/modules/recorder/Content.qml
 new file mode 100644
-index 0000000..204b820
+index 0000000..777f08c
 --- /dev/null
 +++ b/modules/recorder/Content.qml
-@@ -0,0 +1,1097 @@
+@@ -0,0 +1,1100 @@
 +pragma ComponentBehavior: Bound
 +
 +// A toolbar like the screenshot tool's (modules/overlays/CaptureSurface.qml), with
@@ -230,6 +251,7 @@ index 0000000..204b820
 +    property string lastCard: "save" // Still there while it closes
 +    property int cardIndex
 +    property bool editing // Changing the slider at cardIndex
++    property bool keyHeld
 +    property bool devicesOpen // The list of sound devices, under the controls
 +    property int deviceIndex
 +    property real nextRepeat // When a held key counts again
@@ -467,6 +489,7 @@ index 0000000..204b820
 +    }
 +
 +    function handleKey(key: int, repeated: bool): void {
++        keyHeld = repeated;
 +        // Held keys and sticks repeat, but slower than when typing
 +        const now = Date.now();
 +        if (repeated && now < nextRepeat)
@@ -1249,6 +1272,7 @@ index 0000000..204b820
 +                id: slider
 +
 +                handleHeight: dragging || sliderControl.isEdited ? 2.8 : 2.4
++                instant: sliderControl.isEdited && (GameRecorder.stick !== 0 || root.keyHeld)
 +                bgColour: Colours.palette.primaryContainer
 +                onInteraction: v => sliderControl.moved(valueAt(v))
 +            }
