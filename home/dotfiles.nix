@@ -21,6 +21,9 @@ in
     };
     "kitty".source      = ../dots/kitty;
     "fastfetch".source  = ../dots/fastfetch;
+    # Read-only, so "hyfetch -c" can't save: edit it in dots/ instead.
+    # Uses the logo from dots/fastfetch
+    "hyfetch.json".source = ../dots/hyfetch/hyfetch.json;
     # KDE apps read part of their palette from kdeglobals; without it they mix in light Breeze
     "kdeglobals".source = link "${config.home.homeDirectory}/.config/qtengine/caelestia.colors";
     # Only the config: Caelestia writes its theme to ~/.config/btop/themes
