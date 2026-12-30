@@ -94,6 +94,7 @@ in
     xivlauncher
     prismlauncher
     heroic
+    sgdboop # Applies artwork from steamgriddb.com to games in Steam
     (wrapOBS {
       plugins = with obs-studio-plugins; [
         obs-pipewire-audio-capture
