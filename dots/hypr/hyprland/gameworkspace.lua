@@ -663,15 +663,47 @@ local function keep_steam_home()
 	end
 end
 
--- From window.open for Big Picture, while the normal windows are still there
+-- The workspace of one of Steam's normal windows, nil for other windows
+local function steam_workspace(win)
+	if not win or win.initial_class ~= STEAM_CLASS or is_big_picture(win) then
+		return nil
+	end
+	local name = win.workspace and win.workspace.name
+	return name ~= GAMES and name ~= BIG_PICTURE and name or nil
+end
+
+-- The normal windows can close just before Big Picture opens or just after, so
+-- this keeps where the last ones closed, for up to CLOSED_SECONDS
+local CLOSED_SECONDS = 2
+local steam_closed
+
+local function note_steam_closed(win)
+	local name = steam_workspace(win)
+	if not name then
+		return
+	end
+	local now = os.time()
+	local main = win.initial_title == "Steam"
+	-- The main window decides, over others such as the friends list
+	if main or not (steam_closed and steam_closed.main and now - steam_closed.at <= CLOSED_SECONDS) then
+		steam_closed = { name = name, main = main, at = now }
+	end
+end
+
+-- From window.open for Big Picture
 local function remember_steam_home()
 	keep_steam_home()
 	steam_home = nil
+	if steam_closed and os.time() - steam_closed.at <= CLOSED_SECONDS then
+		steam_home = steam_closed.name
+		if steam_closed.main then
+			return
+		end
+	end
 	for _, win in ipairs(steam_windows()) do
-		local name = not is_big_picture(win) and win.workspace and win.workspace.name
-		if name and name ~= GAMES and name ~= BIG_PICTURE then
+		local name = steam_workspace(win)
+		if name then
 			steam_home = name
-			-- The main window decides, over others such as the friends list
 			if win.initial_title == "Steam" then
 				return
 			end
@@ -689,7 +721,7 @@ local function forget_steam_home_later()
 end
 
 -- The processes Steam's games start from. Its windows belong to steamwebhelper,
--- which Steam starts, and so are the games
+-- which Steam starts, as it does the games
 local function steam_pids(except)
 	local pids = pids_of(steam_windows(), except)
 	local parents = {}
@@ -783,7 +815,8 @@ hl.on("window.open", function(win)
 end)
 
 -- Leave games or bigpicture once its last window has closed
-hl.on("window.close", function()
+hl.on("window.close", function(win)
+	note_steam_closed(win)
 	hl.timer(function()
 		forget_steam_home_later()
 		local name = current_name()
