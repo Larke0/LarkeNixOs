@@ -1,0 +1,109 @@
+--- a/services/Audio.qml
++++ b/services/Audio.qml
+@@ -2,6 +2,7 @@
+ 
+ import QtQuick
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Services.Pipewire
+ import Caelestia
+ import Caelestia.Config
+@@ -14,8 +15,13 @@
+     property string previousSinkName: ""
+     property string previousSourceName: ""
+ 
+-    property list<PwNode> sinks: []
+-    property list<PwNode> sources: []
++    // Everything PipeWire has, and below it only what is plugged in or in use
++    property list<PwNode> allSinks: []
++    property list<PwNode> allSources: []
++    readonly property list<PwNode> sinks: allSinks.filter(n => n === sink || !isUnplugged(n))
++    readonly property list<PwNode> sources: allSources.filter(n => n === source || !isUnplugged(n))
++    // Device id -> the card.profile.device numbers of its outputs and inputs with nothing plugged in
++    property var unplugged: ({})
+     property list<PwNode> streams: []
+ 
+     readonly property PwNode sink: Pipewire.defaultAudioSink
+@@ -105,6 +111,38 @@
+         return stream.properties["application.name"] || stream.description || stream.name || Tr.trCtx("Unknown application", "unknown application audio stream");
+     }
+ 
++    function isUnplugged(node: PwNode): bool {
++        const props = node?.ready ? node.properties : null;
++        return !!props && !!unplugged[props["device.id"]]?.includes(Number(props["card.profile.device"]));
++    }
++
++    // Reads one update from pw-dump: a list of the objects that changed
++    function readPorts(json: string): void {
++        let objects;
++        try {
++            objects = JSON.parse(json);
++        } catch (e) {
++            return;
++        }
++
++        const changed = {};
++        for (const obj of objects) {
++            const routes = obj.info?.params?.EnumRoute;
++            if (obj.type !== "PipeWire:Interface:Device" || !routes)
++                continue;
++
++            // "unknown" means it can't tell, like for built-in speakers
++            const usable = [];
++            const empty = [];
++            for (const route of routes)
++                (route.available === "no" ? empty : usable).push(...route.devices);
++            changed[obj.id] = empty.filter(d => !usable.includes(d));
++        }
++
++        if (Object.keys(changed).length > 0)
++            unplugged = Object.assign({}, unplugged, changed);
++    }
++
+     function refreshNodes(): void {
+         const newSinks = [];
+         const newSources = [];
+@@ -121,8 +159,8 @@
+             }
+         }
+ 
+-        root.sinks = newSinks;
+-        root.sources = newSources;
++        root.allSinks = newSinks;
++        root.allSources = newSources;
+         root.streams = newStreams;
+     }
+ 
+@@ -169,7 +207,31 @@
+     // Always track the current defaults so volume/mute bind even if the lists
+     // momentarily lag behind the default node.
+     PwObjectTracker {
+-        objects: [root.sink, root.source, ...root.sinks, ...root.sources, ...root.streams].filter(n => n)
++        objects: [root.sink, root.source, ...root.allSinks, ...root.allSources, ...root.streams].filter(n => n)
++    }
++
++    // Quickshell doesn't say what is plugged in, so follow it with pw-dump
++    Process {
++        id: portWatcher
++
++        running: true
++        command: ["pw-dump", "--monitor", "--no-colors"]
++        stdout: SplitParser {
++            splitMarker: "\n]\n"
++            onRead: data => root.readPorts(data + "]")
++        }
++        onExited: portWatcherRestart.start()
++    }
++
++    // It exits if PipeWire restarts
++    Timer {
++        id: portWatcherRestart
++
++        interval: 5000
++        onTriggered: {
++            root.unplugged = {};
++            portWatcher.running = true;
++        }
+     }
+ 
+     CavaProvider {
