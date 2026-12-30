@@ -1,0 +1,679 @@
+diff --git a/modules/bar/Bar.qml b/modules/bar/Bar.qml
+index 060b4e4..90166b0 100644
+--- a/modules/bar/Bar.qml
++++ b/modules/bar/Bar.qml
+@@ -30,6 +30,12 @@ ColumnLayout {
+         }
+     }
+ 
++    function openHiddenTray(tray: Tray): void {
++        popouts.currentName = "trayhidden";
++        popouts.currentCenter = Qt.binding(() => tray.hiddenArrow.mapToItem(root, 0, tray.hiddenArrow.height / 2).y);
++        popouts.hasCurrent = true;
++    }
++
+     function checkPopout(y: real): void {
+         const ch = childAt(width / 2, y) as EntryWrapper;
+ 
+@@ -42,7 +48,6 @@ ColumnLayout {
+         }
+ 
+         const id = ch.entryId;
+-        const top = ch.y;
+ 
+         if (id === "statusIcons" && Config.bar.popouts.statusIcons) {
+             const items = (ch.item as StatusIcons).items;
+@@ -52,12 +57,21 @@ ColumnLayout {
+                 popouts.currentCenter = Qt.binding(() => icon.mapToItem(root, 0, icon.implicitHeight / 2).y);
+                 popouts.hasCurrent = true;
+             }
+-        } else if (id === "tray" && Config.bar.popouts.tray) {
++        } else if (id === "tray") {
+             const tray = ch.item as Tray;
++            const arrow = tray.hiddenArrow;
++            const layoutY = mapToItem(tray.layout, 0, y).y;
++            const gap = tray.layout.spacing;
++            const itemsHeight = tray.layout.implicitHeight - (arrow.visible ? arrow.height + gap : 0);
+             if (!Config.bar.tray.compact || (tray.expanded && !tray.expandIcon.contains(mapToItem(tray.expandIcon, tray.implicitWidth / 2, y)))) {
+-                const index = Math.floor(((y - top - tray.padding * 2 + tray.spacing) / tray.layout.implicitHeight) * tray.items.count);
++                if (arrow.visible && layoutY > itemsHeight + gap / 2) {
++                    openHiddenTray(tray);
++                    return;
++                }
++
++                const index = Math.floor((layoutY + gap / 2) / (itemsHeight + gap) * tray.items.count);
+                 const trayItem = tray.items.itemAt(index);
+-                if (trayItem) {
++                if (trayItem && Config.bar.popouts.tray) {
+                     popouts.currentName = `traymenu${index}`;
+                     popouts.currentCenter = Qt.binding(() => trayItem.mapToItem(root, 0, trayItem.implicitHeight / 2).y);
+                     popouts.hasCurrent = true;
+@@ -106,6 +120,22 @@ ColumnLayout {
+ 
+     spacing: Tokens.spacing.medium
+ 
++    // Show where to drop an icon that is dragged off the bar
++    Connections {
++        function onDraggingShownChanged(): void {
++            if (!TrayIcons.draggingShown || TrayIcons.dragScreen !== root.screen)
++                return;
++
++            for (let i = 0; i < repeater.count; i++) {
++                const tray = (repeater.itemAt(i) as EntryWrapper)?.item as Tray;
++                if (tray)
++                    root.openHiddenTray(tray);
++            }
++        }
++
++        target: TrayIcons
++    }
++
+     Repeater {
+         id: repeater
+ 
+@@ -153,8 +183,14 @@ ColumnLayout {
+             DelegateChoice {
+                 roleValue: "tray"
+                 delegate: EntryWrapper {
++                    // Keep the arrow, which is last, close to the next entry
++                    Layout.bottomMargin: index === repeater.count - 1 ? root.vPadding : tray.hiddenArrow.visible && !Config.bar.tray.background ? -Tokens.spacing.extraSmall : 0
++
+                     Tray {
++                        id: tray
++
+                         objectName: "taskbarTray"
++                        hiddenTrayOpen: root.popouts.hasCurrent && root.popouts.currentName === "trayhidden"
+                     }
+                 }
+             }
+diff --git a/modules/bar/components/Tray.qml b/modules/bar/components/Tray.qml
+index df51a5f..7e397c9 100644
+--- a/modules/bar/components/Tray.qml
++++ b/modules/bar/components/Tray.qml
+@@ -2,10 +2,10 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import Quickshell
+-import Quickshell.Services.SystemTray
+ import Caelestia.Config
+ import Caelestia.Scheme
+ import qs.components
++import qs.services
+ 
+ StyledRect {
+     id: root
+@@ -13,15 +13,17 @@ StyledRect {
+     readonly property alias layout: layout
+     readonly property alias items: items
+     readonly property alias expandIcon: expandIcon
++    readonly property alias hiddenArrow: hiddenArrow
+ 
+     readonly property int padding: Config.bar.tray.background ? Tokens.padding.medium : Tokens.padding.extraSmall
+     readonly property int spacing: Config.bar.tray.background ? Tokens.spacing.medium : Tokens.spacing.extraSmall
+ 
+     property bool expanded
++    property bool hiddenTrayOpen
+ 
+     readonly property real nonAnimHeight: {
+         if (!Config.bar.tray.compact)
+-            return layout.implicitHeight + padding * 2;
++            return layout.implicitHeight + padding * (hiddenArrow.visible && !Config.bar.tray.background ? 1 : 2); // No padding under the arrow
+         const pad = (Config.bar.tray.background ? Tokens.padding.extraSmall : 0) + padding;
+         if (expanded)
+             return expandIcon.implicitHeight + layout.implicitHeight + spacing + pad;
+@@ -34,7 +36,7 @@ StyledRect {
+     implicitWidth: Tokens.sizes.bar.innerWidth
+     implicitHeight: nonAnimHeight
+ 
+-    color: Config.bar.tray.background && items.count > 0 ? Colours.tPalette.surfaceContainer : Qt.alpha(Colours.tPalette.surfaceContainer, 0)
++    color: TrayIcons.draggingHidden ? Qt.alpha(Colours.palette.primary, 0.2) : Config.bar.tray.background && items.count > 0 ? Colours.tPalette.surfaceContainer : Qt.alpha(Colours.tPalette.surfaceContainer, 0)
+     radius: Tokens.rounding.full
+ 
+     Column {
+@@ -71,10 +73,37 @@ StyledRect {
+             id: items
+ 
+             model: ScriptModel {
+-                values: SystemTray.items.values.filter(i => i.status !== Status.Passive && !GlobalConfig.bar.tray.hiddenIcons.includes(i.id))
++                values: TrayIcons.shown
+             }
+ 
+-            TrayItem {}
++            TrayItem {
++                anchors.horizontalCenter: parent?.horizontalCenter
++            }
++        }
++
++        // Opens the hidden tray (see checkPopout in Bar.qml)
++        Item {
++            id: hiddenArrow
++
++            anchors.horizontalCenter: parent.horizontalCenter
++            visible: TrayIcons.hidden.length > 0 || TrayIcons.dragged !== null
++            implicitWidth: arrowIcon.implicitWidth
++            implicitHeight: arrowIcon.implicitHeight * 0.44 + Tokens.spacing.extraSmall // Without most of the empty space around the arrow
++
++            MaterialIcon {
++                id: arrowIcon
++
++                anchors.centerIn: parent
++                anchors.verticalCenterOffset: Tokens.spacing.extraSmall / 2 // Only adds space above
++                text: "chevron_right"
++                color: root.hiddenTrayOpen ? Colours.palette.primary : Colours.palette.onSurfaceVariant
++                fontStyle: Tokens.font.icon.medium
++                rotation: root.hiddenTrayOpen ? 180 : 0
++
++                Behavior on rotation {
++                    Anim {}
++                }
++            }
+         }
+ 
+         Behavior on opacity {
+@@ -92,7 +121,7 @@ StyledRect {
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.bottom: parent.bottom
+ 
+-        active: Config.bar.tray.compact && items.count > 0
++        active: Config.bar.tray.compact && (items.count > 0 || hiddenArrow.visible)
+ 
+         sourceComponent: Item {
+             implicitWidth: expandIconInner.implicitWidth
+diff --git a/modules/bar/components/TrayItem.qml b/modules/bar/components/TrayItem.qml
+index 4ce9b2f..1416065 100644
+--- a/modules/bar/components/TrayItem.qml
++++ b/modules/bar/components/TrayItem.qml
+@@ -1,32 +1,103 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
++import Quickshell
+ import Quickshell.Services.SystemTray
+ import Caelestia.Config
+ import Caelestia.Scheme
+ import qs.components.effects
++import qs.services
+ import qs.utils
+ 
++// Drag it between the bar and the hidden tray, or middle click it, to move it
+ MouseArea {
+     id: root
+ 
+     required property SystemTrayItem modelData
++    property bool inHiddenTray
++    property real iconMargin
+ 
+-    acceptedButtons: Qt.LeftButton | Qt.RightButton
+-    implicitWidth: Tokens.font.body.small.pointSize * 2
+-    implicitHeight: Tokens.font.body.small.pointSize * 2
++    readonly property real barWidth: Tokens.sizes.bar.innerWidth + Math.max(Tokens.padding.small, Config.border.thickness) * 2
++    property point pressPos
++    property bool dragging
++    property bool dragged // Since the last press, so its release isn't a click
++
++    signal activated
++    signal menuRequested
++
++    function endDrag(): void {
++        dragging = false;
++        TrayIcons.dragged = null;
++    }
++
++    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
++    preventStealing: true
++    implicitWidth: Tokens.font.body.small.pointSize * 2 + iconMargin * 2
++    implicitHeight: Tokens.font.body.small.pointSize * 2 + iconMargin * 2
++
++    onPressed: event => {
++        pressPos = Qt.point(event.x, event.y);
++        dragged = false;
++    }
++
++    onPositionChanged: event => {
++        if (!(pressedButtons & Qt.LeftButton))
++            return;
++        if (!dragging) {
++            if (Math.hypot(event.x - pressPos.x, event.y - pressPos.y) < 8)
++                return;
++            dragging = true;
++            dragged = true;
++            TrayIcons.dragPos = mapToItem(null, event.x, event.y);
++            TrayIcons.dragScreen = QsWindow.window?.screen ?? null;
++            TrayIcons.dragged = modelData;
++        }
++        TrayIcons.dragPos = mapToItem(null, event.x, event.y);
++    }
++
++    onReleased: event => {
++        if (!dragging || event.button !== Qt.LeftButton)
++            return;
++        const item = modelData;
++        const overBar = mapToItem(null, event.x, event.y).x < barWidth;
++        endDrag();
++        // Last, because it removes this icon from its tray
++        if (overBar === inHiddenTray)
++            TrayIcons.setHidden(item, !inHiddenTray);
++    }
++
++    onCanceled: {
++        if (dragging)
++            endDrag();
++    }
++
++    Component.onDestruction: {
++        if (dragging)
++            endDrag();
++    }
+ 
+     onClicked: event => {
+-        if (event.button === Qt.LeftButton)
++        if (dragged)
++            return;
++
++        if (event.button === Qt.MiddleButton) {
++            TrayIcons.setHidden(modelData, !inHiddenTray);
++        } else if (inHiddenTray && modelData.hasMenu && (event.button === Qt.RightButton || modelData.onlyMenu)) {
++            menuRequested();
++        } else if (event.button === Qt.LeftButton) {
+             modelData.activate();
+-        else
++            activated();
++        } else {
+             modelData.secondaryActivate();
++        }
+     }
+ 
+     ColouredIcon {
+         id: icon
+ 
+         anchors.fill: parent
++        anchors.margins: root.iconMargin
++        opacity: root.dragging ? 0.3 : 1
+         source: Icons.getTrayIcon(root.modelData.id, root.modelData.icon)
+         colour: Colours.palette.secondary
+         layer.enabled: Config.bar.tray.recolour
+diff --git a/modules/bar/popouts/ClipWrapper.qml b/modules/bar/popouts/ClipWrapper.qml
+index 9978521..9bf6b24 100644
+--- a/modules/bar/popouts/ClipWrapper.qml
++++ b/modules/bar/popouts/ClipWrapper.qml
+@@ -12,6 +12,12 @@ Item {
+     required property real borderThickness
+ 
+     readonly property alias content: content
++    // Where the menu of a hidden tray icon was when its Back button was pressed.
++    // The hidden tray is smaller, so the pointer can end up outside it. It stays
++    // open while the pointer is still in this area.
++    property rect hold
++    property string lastName
++
+     property real offsetScale: x > 0 || content.hasCurrent ? 0 : 1
+ 
+     visible: width > 0 && height > 0
+@@ -52,6 +58,21 @@ Item {
+         }
+     }
+ 
++    Connections {
++        function onCurrentNameChanged(): void {
++            const wentBack = content.hasCurrent && content.currentName === "trayhidden" && root.lastName.startsWith("traymenuhidden");
++            root.hold = wentBack ? Qt.rect(root.x, root.y, root.width, root.height) : Qt.rect(0, 0, 0, 0);
++            root.lastName = content.currentName;
++        }
++
++        function onHasCurrentChanged(): void {
++            if (!content.hasCurrent)
++                root.hold = Qt.rect(0, 0, 0, 0);
++        }
++
++        target: content
++    }
++
+     Wrapper {
+         id: content
+ 
+diff --git a/modules/bar/popouts/Content.qml b/modules/bar/popouts/Content.qml
+index 86ec53f..b381429 100644
+--- a/modules/bar/popouts/Content.qml
++++ b/modules/bar/popouts/Content.qml
+@@ -15,11 +15,6 @@ Item {
+     readonly property Popout currentPopout: content.children.find(c => c.shouldBeActive) ?? null
+     readonly property Item current: currentPopout?.item ?? null
+ 
+-    readonly property var trayItemsToIndices: SystemTray.items.values.filter(i => i.status !== Status.Passive && !GlobalConfig.bar.tray.hiddenIcons.includes(i.id)).reduce((acc, item, i) => {
+-        acc[item.id] = i;
+-        return acc;
+-    }, {})
+-
+     implicitWidth: currentPopout ? currentPopout.implicitWidth + Tokens.padding.large * 2 : 0
+     implicitHeight: currentPopout ? currentPopout.implicitHeight + Tokens.padding.large * 2 : 0
+ 
+@@ -124,9 +119,16 @@ Item {
+             sourceComponent: LockStatus {}
+         }
+ 
++        Popout {
++            name: "trayhidden"
++            sourceComponent: HiddenTray {
++                popouts: root.popouts
++            }
++        }
++
+         Repeater {
+             model: ScriptModel {
+-                values: SystemTray.items.values.filter(i => i.hasMenu && i.status !== Status.Passive && !GlobalConfig.bar.tray.hiddenIcons.includes(i.id))
++                values: TrayIcons.available.filter(i => i.hasMenu)
+             }
+ 
+             Popout {
+@@ -134,7 +136,9 @@ Item {
+ 
+                 required property SystemTrayItem modelData
+ 
+-                name: `traymenu${root.trayItemsToIndices[modelData.id]}`
++                readonly property bool inHiddenTray: TrayIcons.hidden.includes(modelData)
++
++                name: inHiddenTray ? `traymenuhidden${TrayIcons.hidden.indexOf(modelData)}` : `traymenu${TrayIcons.shown.indexOf(modelData)}`
+                 sourceComponent: trayMenuComp
+ 
+                 Connections {
+@@ -153,6 +157,7 @@ Item {
+ 
+                     TrayMenu {
+                         popouts: root.popouts
++                        backTo: trayMenu.inHiddenTray ? "trayhidden" : ""
+                         trayItem: trayMenu.modelData.menu // qmllint disable incompatible-type
+                     }
+                 }
+diff --git a/modules/bar/popouts/HiddenTray.qml b/modules/bar/popouts/HiddenTray.qml
+new file mode 100644
+index 0000000..5cf5661
+--- /dev/null
++++ b/modules/bar/popouts/HiddenTray.qml
+@@ -0,0 +1,78 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Caelestia.Config
++import Caelestia.Scheme
++import qs.components
++import qs.services
++import qs.modules.bar.components
++
++// The tray icons that aren't on the bar, opened from the arrow in the tray
++Item {
++    id: root
++
++    required property PopoutState popouts
++
++    // Popouts have large padding, which is too much around a few small icons
++    readonly property real trim: Tokens.padding.large - Tokens.padding.extraSmall
++
++    implicitWidth: area.implicitWidth - trim * 2
++    implicitHeight: area.implicitHeight - trim * 2
++
++    StyledRect {
++        id: area
++
++        anchors.centerIn: parent
++
++        implicitWidth: items.count > 0 ? grid.implicitWidth : empty.implicitWidth + Tokens.padding.small * 2
++        implicitHeight: items.count > 0 ? grid.implicitHeight : implicitWidth
++
++        radius: Tokens.rounding.large
++        color: Qt.alpha(Colours.palette.primary, TrayIcons.draggingShown ? 0.2 : 0)
++
++        Grid {
++            id: grid
++
++            anchors.centerIn: parent
++            columns: Math.max(1, Math.min(5, items.count))
++
++            Repeater {
++                id: items
++
++                model: ScriptModel {
++                    values: TrayIcons.hidden
++                }
++
++                TrayItem {
++                    id: item
++
++                    inHiddenTray: true
++                    iconMargin: Tokens.padding.small
++                    hoverEnabled: true
++
++                    onActivated: root.popouts.hasCurrent = false
++                    onMenuRequested: root.popouts.currentName = `traymenuhidden${TrayIcons.hidden.indexOf(modelData)}`
++
++                    StyledRect {
++                        anchors.fill: parent
++                        z: -1
++                        radius: Tokens.rounding.large
++                        color: Qt.alpha(Colours.palette.onSurface, item.pressed ? 0.12 : item.containsMouse ? 0.08 : 0)
++                    }
++                }
++            }
++        }
++
++        // Somewhere to drop the first icon
++        MaterialIcon {
++            id: empty
++
++            anchors.centerIn: parent
++            visible: items.count === 0
++            text: "add"
++            color: Colours.palette.onSurfaceVariant
++            fontStyle: Tokens.font.icon.medium
++        }
++    }
++}
+diff --git a/modules/bar/popouts/TrayMenu.qml b/modules/bar/popouts/TrayMenu.qml
+index 13cc770..eec8a93 100644
+--- a/modules/bar/popouts/TrayMenu.qml
++++ b/modules/bar/popouts/TrayMenu.qml
+@@ -14,6 +14,7 @@ StackView {
+ 
+     required property PopoutState popouts
+     required property QsMenuHandle trayItem
++    property string backTo // Popout that the first menu goes back to, if any
+ 
+     implicitWidth: (currentItem as SubMenu)?.hasChildren ? currentItem.implicitWidth : -Tokens.padding.large * 2
+     implicitHeight: (currentItem as SubMenu)?.hasChildren ? currentItem.implicitHeight : -Tokens.padding.large * 2
+@@ -179,7 +180,7 @@ StackView {
+ 
+         Loader {
+             asynchronous: true
+-            active: menu.isSubMenu
++            active: menu.isSubMenu || root.backTo !== ""
+ 
+             sourceComponent: Item {
+                 implicitWidth: back.implicitWidth
+@@ -202,7 +203,12 @@ StackView {
+                         StateLayer {
+                             radius: parent.radius
+                             color: Colours.palette.onSecondaryContainer
+-                            onClicked: root.pop()
++                            onClicked: {
++                                if (menu.isSubMenu)
++                                    root.pop();
++                                else
++                                    root.popouts.currentName = root.backTo;
++                            }
+                         }
+                     }
+ 
+diff --git a/modules/drawers/ContentWindow.qml b/modules/drawers/ContentWindow.qml
+index d4c8441..e405eaf 100644
+--- a/modules/drawers/ContentWindow.qml
++++ b/modules/drawers/ContentWindow.qml
+@@ -6,6 +6,7 @@ import QtQuick.Effects
+ import Quickshell
+ import Quickshell.Hyprland
+ import Quickshell.Wayland
++import Quickshell.Widgets
+ import Caelestia.Config
+ import Caelestia.Scheme
+ import Caelestia.State
+@@ -13,6 +14,7 @@ import qs.components
+ import qs.components.containers
+ import qs.components.effects
+ import qs.services
++import qs.utils
+ import qs.modules.bar
+ 
+ StyledWindow {
+@@ -229,6 +231,17 @@ StyledWindow {
+         }
+     }
+ 
++    // Tray icon being dragged between the bar and the hidden tray
++    IconImage {
++        readonly property bool shown: TrayIcons.dragged !== null && TrayIcons.dragScreen === root.screen
++
++        visible: shown
++        x: TrayIcons.dragPos.x - width / 2
++        y: TrayIcons.dragPos.y - height / 2
++        implicitSize: Tokens.font.body.small.pointSize * 2.5
++        source: shown ? Icons.getTrayIcon(TrayIcons.dragged.id, TrayIcons.dragged.icon) : ""
++    }
++
+     InvertedCorners {
+         anchors.fill: parent
+         radius: Config.border.screenRounding * root.roundingScale
+diff --git a/modules/drawers/Interactions.qml b/modules/drawers/Interactions.qml
+index 0636ba8..742055a 100644
+--- a/modules/drawers/Interactions.qml
++++ b/modules/drawers/Interactions.qml
+@@ -38,6 +38,22 @@ CustomMouseArea {
+         return x < bar.implicitWidth + panel.x + panel.width && withinPanelHeight(panel, x, y);
+     }
+ 
++    // Whether the pointer is still where a hidden icon's menu was (see ClipWrapper.qml)
++    function inPopoutHold(x: real, y: real): bool {
++        const wrapper = panels.popoutsWrapper;
++        const hold = wrapper.hold;
++        if (hold.width <= 0)
++            return false;
++        // Over once the pointer is on the hidden tray itself, at its final size
++        const panelTop = borderThickness + wrapper.y;
++        if (inLeftPanel(wrapper, x, y) && y >= panelTop && y < panelTop + wrapper.height && Math.abs(wrapper.height - popouts.nonAnimHeight) < 1) {
++            wrapper.hold = Qt.rect(0, 0, 0, 0);
++            return false;
++        }
++        const top = borderThickness + hold.y;
++        return x < bar.implicitWidth + hold.x + hold.width && y >= top && y <= top + hold.height;
++    }
++
+     function inRightPanel(panel: Item, x: real, y: real): bool {
+         return x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panel.x) && withinPanelHeight(panel, x, y);
+     }
+@@ -246,7 +262,7 @@ CustomMouseArea {
+         // Show popouts on hover
+         if (x < bar.implicitWidth) {
+             bar.checkPopout(y);
+-        } else if ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inLeftPanel(panels.popoutsWrapper, x, y)) {
++        } else if ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inPopoutHold(x, y) && !inLeftPanel(panels.popoutsWrapper, x, y)) {
+             popouts.hasCurrent = false;
+             bar.closeTray();
+         }
+diff --git a/modules/drawers/Regions.qml b/modules/drawers/Regions.qml
+index 47ad068..8aefcb0 100644
+--- a/modules/drawers/Regions.qml
++++ b/modules/drawers/Regions.qml
+@@ -72,6 +72,17 @@ Region {
+         width: panel.width * (1 - root.panels.popoutsWrapper.offsetScale)
+     }
+ 
++    // Keep getting the pointer where a hidden icon's menu was (see ClipWrapper.qml)
++    Region {
++        readonly property rect hold: root.panels.popoutsWrapper.hold
++
++        x: hold.x + root.bar.implicitWidth
++        y: hold.y + root.borderThickness
++        width: hold.width
++        height: hold.height
++        intersection: Intersection.Subtract
++    }
++
+     component R: Region {
+         required property Item panel
+ 
+diff --git a/services/TrayIcons.qml b/services/TrayIcons.qml
+new file mode 100644
+index 0000000..5804bb1
+--- /dev/null
++++ b/services/TrayIcons.qml
+@@ -0,0 +1,72 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import Quickshell.Services.SystemTray
++import Caelestia.Config
++import qs.utils
++
++// Which tray icons are on the bar and which are in the hidden tray.
++// bar.tray.hiddenIcons is the default. Icons that were moved by hand are
++// remembered in the state folder.
++Singleton {
++    id: root
++
++    property var overrides: ({}) // key -> hidden
++
++    readonly property var available: [...SystemTray.items.values]
++    readonly property var shown: available.filter(i => !isHidden(i))
++    readonly property var hidden: available.filter(i => isHidden(i))
++
++    // The icon being dragged, for the drop highlights and the icon under the pointer
++    property SystemTrayItem dragged: null
++    property ShellScreen dragScreen: null
++    property point dragPos
++    readonly property bool draggingShown: dragged !== null && !isHidden(dragged)
++    readonly property bool draggingHidden: dragged !== null && isHidden(dragged)
++
++    // Electron apps all use the same few ids, so tell them apart by name
++    function keyFor(item: SystemTrayItem): string {
++        if (!item.id.startsWith("chrome_status_icon"))
++            return item.id;
++        return `${item.id}:${item.tooltipTitle || item.title}`;
++    }
++
++    // Icons that say they are passive (nothing to show), and the ones in
++    // hiddenIcons. It takes app names: the start of the icon's id, title or
++    // tooltip, in upper or lower case
++    function isHiddenByDefault(item: SystemTrayItem): bool {
++        if (item.status === Status.Passive)
++            return true;
++        const names = [item.id, item.title, item.tooltipTitle].map(n => (n ?? "").toLowerCase());
++        return GlobalConfig.bar.tray.hiddenIcons.some(h => h !== "" && names.some(n => n.startsWith(h.toLowerCase())));
++    }
++
++    function isHidden(item: SystemTrayItem): bool {
++        return overrides[keyFor(item)] ?? isHiddenByDefault(item);
++    }
++
++    function setHidden(item: SystemTrayItem, hide: bool): void {
++        if (isHidden(item) === hide)
++            return;
++        overrides = Object.assign({}, overrides, {
++            [keyFor(item)]: hide
++        });
++        storage.setText(JSON.stringify(overrides, null, 2));
++    }
++
++    FileView {
++        id: storage
++
++        printErrors: false
++        path: `${Paths.state}/tray.json`
++        onLoaded: {
++            try {
++                root.overrides = JSON.parse(text()) ?? {};
++            } catch (error) {
++                console.warn(`Unable to parse the moved tray icons: ${error}`);
++            }
++        }
++    }
++}

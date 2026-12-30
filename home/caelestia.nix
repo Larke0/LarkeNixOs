@@ -17,6 +17,7 @@
         ../modules/caelestia-battery-wallpaper.patch # Pause video wallpapers on battery
         ../modules/caelestia-brightness.patch # Notice brightness changes made by keybinds
         ../modules/caelestia-polkit.patch # Password prompts for polkit, in place of GNOME's
+        ../modules/caelestia-hidden-tray.patch # Arrow in the tray that opens the hidden icons
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
@@ -72,7 +73,17 @@
         tray = {
           background = false;
           compact = false;
-          hiddenIcons = [ "gpu-screen-recorder-ui" "Sunshine" ]; # Sunshine still sends its notifications, as toasts
+          # Apps whose icons start in the hidden tray. To add one, write its name
+          # on a new line, in upper or lower case. Apps that say their icon is
+          # passive (nothing to show) start there too. Icons moved by hand keep
+          # their place instead, remembered on each machine in
+          # ~/.local/state/caelestia/tray.json
+          hiddenIcons = [
+            "Steam"
+            "Spotify"
+            "gpu-screen-recorder-ui"
+            "Sunshine" # Still sends its notifications, as toasts
+          ];
           recolour = false;
         };
         workspaces.shown = 5;
