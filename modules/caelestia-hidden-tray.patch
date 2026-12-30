@@ -389,7 +389,7 @@ new file mode 100644
 index 0000000..5cf5661
 --- /dev/null
 +++ b/modules/bar/popouts/HiddenTray.qml
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,80 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -427,7 +427,9 @@ index 0000000..5cf5661
 +            id: grid
 +
 +            anchors.centerIn: parent
-+            columns: Math.max(1, Math.min(5, items.count))
++            // One column, and another one after 6 icons
++            flow: Grid.TopToBottom
++            rows: Math.max(1, Math.min(6, items.count))
 +
 +            Repeater {
 +                id: items

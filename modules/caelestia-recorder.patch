@@ -1224,13 +1224,12 @@ new file mode 100644
 index 0000000..840b667
 --- /dev/null
 +++ b/services/GameRecorder.qml
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,114 @@
 +pragma Singleton
 +
 +import QtQuick
 +import Quickshell
 +import Quickshell.Io
-+import Caelestia
 +import qs.services
 +
 +// The game recorder: replay and recordings. The game-recorder command from the
@@ -1277,8 +1276,6 @@ index 0000000..840b667
 +            open = false;
 +        else if (onGames)
 +            open = true;
-+        else
-+            Toaster.toast("Game recorder", "It opens on the games workspace", "sports_esports");
 +    }
 +
 +    onOnGamesChanged: {
