@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # Watches gamepads: Home opens games or Steam Big Picture (hold it for the recorder), and
-# everything else is forwarded through a virtual copy. Inputs also count as
+# everything else is forwarded through a virtual copy. Home presses SUPER + H or
+# SUPER + G on a virtual keyboard, so while Moonlight has captured the keyboard it
+# goes to the other machine, like Super does. Inputs also count as
 # activity, like the keyboard and mouse. Also notifies about connecting,
 # disconnecting and low battery.
 import os
@@ -12,6 +14,8 @@ from evdev import InputDevice, UInput, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
 HOLD_SECONDS = 0.5          # holding Home this long opens the recorder instead
+KEY_DELAY = 0.03            # seconds between the keys of a shortcut
+RECORDER_HOLD = 0.7         # hold SUPER + G this long, over HOLD_MS in gameworkspace.lua
 LOW_BATTERY = 20            # alert at or below this percent
 RECOVER_ABOVE = 25          # re-arm the alert above this percent
 BATTERY_INTERVAL = 60       # seconds between battery checks
@@ -36,13 +40,51 @@ def announce_ok():
     return time.monotonic() - started > STARTUP_QUIET
 
 
+def create_keyboard():
+    # Created once at startup, because Hyprland needs a moment to notice it. Has
+    # all the usual keys, so it's recognized as a keyboard
+    try:
+        return UInput({ecodes.EV_KEY: range(ecodes.KEY_ESC, ecodes.KEY_COMPOSE + 1)}, name="Controller Home Keyboard")
+    except Exception as err:
+        print(f"No virtual keyboard, Home will only work on this machine: {err}", flush=True)
+        return None
+
+
+keyboard = create_keyboard()
+keyboard_lock = threading.Lock()
+
+
+def press_with_super(key, seconds=KEY_DELAY):
+    """Presses SUPER + key. Returns whether it could."""
+    if keyboard is None:
+        return False
+    with keyboard_lock:
+        try:
+            for code, value, wait in (
+                (ecodes.KEY_LEFTMETA, 1, KEY_DELAY),
+                (key, 1, seconds),
+                (key, 0, KEY_DELAY),
+                (ecodes.KEY_LEFTMETA, 0, KEY_DELAY),
+            ):
+                keyboard.write(ecodes.EV_KEY, code, value)
+                keyboard.syn()
+                time.sleep(wait)
+        except OSError:
+            return False
+    return True
+
+
+# Both shortcuts are defined in dots/hypr/hyprland/gameworkspace.lua. Without the
+# virtual keyboard, these do the same thing directly, always on this machine.
+
 def open_recorder():
-    subprocess.Popen(["gsr-ui-cli", "toggle-show"])
+    if not press_with_super(ecodes.KEY_G, RECORDER_HOLD):
+        subprocess.Popen(["gsr-ui-cli", "toggle-show"])
 
 
 def toggle_big_picture():
-    # Defined in dots/hypr/hyprland/gameworkspace.lua
-    subprocess.Popen(["hyprctl", "eval", "toggle_big_picture()"], stdout=subprocess.DEVNULL)
+    if not press_with_super(ecodes.KEY_H):
+        subprocess.Popen(["hyprctl", "eval", "toggle_big_picture()"], stdout=subprocess.DEVNULL)
 
 
 class Activity:
@@ -114,7 +156,8 @@ def watch(path):
                     hold.start()
                 elif ev.value == 0 and hold and hold.is_alive():
                     hold.cancel()
-                    toggle_big_picture()
+                    # In its own thread, so the other buttons aren't delayed
+                    threading.Thread(target=toggle_big_picture, daemon=True).start()
                 continue  # swallow Home, don't forward it
             ui.write_event(ev)
     except OSError:
