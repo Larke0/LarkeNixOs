@@ -1,5 +1,6 @@
 # Final Fantasy XIV:
-#   "ffxiv"          opens XIVLauncher, or starts the game directly with --play
+#   "ffxiv"          opens XIVLauncher, or starts the game directly with --play. It also adds
+#                    the game to Steam once, and --add-to-steam does that again
 #   "ffxiv-reshade"  installs ReShade again. Presets are up to you
 #   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton, on Wayland (needed for
 #                    FSR 4 with OptiScaler, which is installed by hand), or --remove undoes it
@@ -49,6 +50,8 @@ let
   ffxiv = pkgs.writeShellApplication {
     name = "ffxiv";
     runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade protonSetup util-linux ];
+    # What it adds to Steam
+    runtimeEnv.DESKTOP_ENTRY = "${config.home.profileDirectory}/share/applications/ffxiv.desktop";
     text = builtins.readFile ../scripts/ffxiv.sh;
   };
 in
@@ -64,5 +67,15 @@ in
     icon = "${../dots/icons/ffxiv.png}";
     categories = [ "Game" ];
     settings.StartupWMClass = "ffxiv_dx11.exe";
+  };
+
+  # Replaces the xivlauncher package's own entry, so it goes through the script too
+  xdg.desktopEntries.xivlauncher = {
+    name = "XIVLauncher";
+    comment = "Custom launcher for FFXIV";
+    exec = "ffxiv";
+    icon = "xivlauncher";
+    categories = [ "Game" ];
+    settings.StartupWMClass = "XIVLauncher.Core";
   };
 }

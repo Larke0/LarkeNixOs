@@ -1,7 +1,9 @@
 # Opens XIVLauncher, or with --play logs in and starts Final Fantasy XIV directly.
 # Before that, it installs or updates ReShade with ffxiv-reshade and sets up or repairs
 # Proton with ffxiv-proton, each in a terminal when needed, and opens Steam if the account
-# needs it.
+# needs it. The first time Steam is open, it also adds the game to Steam's library.
+
+cd "$HOME" # Steam's sandbox can't start from some folders, like /etc/nixos
 
 xl=$HOME/.xlcore
 game=$xl/ffxiv/game
@@ -9,8 +11,9 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/ffxiv
 data=${XDG_DATA_HOME:-$HOME/.local/share}/ffxiv-reshade
 
 usage() {
-  echo "Usage: ffxiv           open XIVLauncher"
-  echo "       ffxiv --play    log in with the saved account and start the game"
+  echo "Usage: ffxiv                   open XIVLauncher"
+  echo "       ffxiv --play            log in with the saved account and start the game"
+  echo "       ffxiv --add-to-steam    put the game in Steam's library again, if you removed it"
 }
 say() {
   echo "$1"
@@ -21,6 +24,7 @@ play=false
 case "${1:-}" in
   "") ;;
   --play) play=true ;;
+  --add-to-steam) ;;
   --wait-for-steam) ;; # Used by start_steam below
   -h | --help) usage; exit ;;
   *) usage >&2; exit 1 ;;
@@ -97,6 +101,26 @@ start_steam() {
   steam_ready "$from"
 }
 
+# Is the game in Steam's library, for any account on this machine?
+in_steam() { grep -qaF '"ffxiv"' "$HOME"/.steam/steam/userdata/*/config/shortcuts.vdf 2>/dev/null; }
+
+# Adds the "Final Fantasy XIV" desktop entry (ffxiv --play) to Steam, which has to be open.
+# Steam only accepts this link if that file in /tmp exists, and deletes it afterwards
+add_to_steam() {
+  if ! in_steam; then
+    touch /tmp/addnonsteamgamefile
+    timeout 30 steam "steam://addnonsteamgame/$(jq -rn --arg path "$(readlink -f "$DESKTOP_ENTRY")" '$path | @uri')" \
+      >/dev/null 2>&1 </dev/null || true
+    for _ in {1..20}; do
+      ! in_steam || break
+      sleep 0.5
+    done
+    in_steam || return 1
+  fi
+  mkdir -p "$state"
+  touch "$state/steam-added" # So it isn't added again if you remove it
+}
+
 # Prints what ffxiv-reshade has to do: "install", "update" or nothing
 reshade_needs() {
   local dll=$game/d3d11.dll installed latest
@@ -156,6 +180,12 @@ run_proton() {
 
 if [ "${1:-}" = --wait-for-steam ]; then wait_for_steam "$2"; exit; fi
 
+if [ "${1:-}" = --add-to-steam ]; then
+  if start_steam && add_to_steam; then say "The game is in Steam's library"; exit; fi
+  say "Couldn't add the game to Steam"
+  exit 1
+fi
+
 if running; then
   if $play; then say "The game is already running"; exit; fi
 elif downloaded; then
@@ -177,6 +207,9 @@ if ! running && uses_steam && ! start_steam; then
   say "Steam did not log in. Opening XIVLauncher's menu instead"
   play=false
 fi
+
+# In the background, so the game doesn't wait for it
+if [ ! -e "$state/steam-added" ] && steam_ready 0; then add_to_steam & fi
 
 $play || exec XIVLauncher.Core
 
