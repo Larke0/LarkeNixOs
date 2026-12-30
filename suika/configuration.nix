@@ -242,6 +242,21 @@
       esac
       ${pkgs.sbctl}/bin/sbctl sign -s "$f" 2>/dev/null || true
     done
+
+    # Always boot the regular kernel by default, because the eac one can't
+    # hibernate. "nixos-rebuild switch --specialisation eac" makes eac the
+    # default, so this puts it back on the current generation's regular entry.
+    # For eac, run reboot-eac, or hold Space while booting to pick it.
+    esp=${config.boot.loader.efi.efiSysMountPoint}
+    default=$(${pkgs.gnused}/bin/sed -n 's/^default //p' "$esp/loader/loader.conf")
+    if ${pkgs.gnugrep}/bin/grep -q '^title .*(eac)$' "$esp/loader/entries/$default" 2>/dev/null; then
+      system=$(${pkgs.coreutils}/bin/readlink -f /nix/var/nix/profiles/system)
+      normal_entry=$(${pkgs.gnugrep}/bin/grep -l "^options init=$system/init " "$esp"/loader/entries/*.conf \
+        | ${pkgs.coreutils}/bin/head -n 1 || true)
+      if [ -n "$normal_entry" ]; then
+        ${pkgs.gnused}/bin/sed -i "s|^default .*|default ''${normal_entry##*/}|" "$esp/loader/loader.conf"
+      fi
+    fi
   '';
 
   # Easy Anti-Cheat: adds an "eac" entry to the boot menu
