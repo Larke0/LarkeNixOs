@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, Spotify, Zen, Steam, MangoHud and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, Spotify, Zen, MangoHud and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -207,43 +207,6 @@ let
     '';
   };
 
-  # Steam's palette, loaded by caelestia-steam.nix. "surfaceContainer" becomes
-  # "--md-sys-color-surface-container".
-  steamTheme = pkgs.writeShellApplication {
-    name = "caelestia-steam-theme";
-    runtimeInputs = with pkgs; [ coreutils jq ];
-    text = ''
-      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
-      [ -e "$state/scheme.json" ] || exit 0
-      tmp=$(mktemp "$state/steam-colors.XXXXXX")
-      trap 'rm -f "$tmp"' EXIT
-      jq -er '(.mode == "light") as $light | .colours as $c
-        | def role: "  --md-sys-color-\(gsub("(?<u>[A-Z])"; "-\(.u | ascii_downcase)")): #\($c[.] // error("missing \(.)"));";
-          ":root:root {",
-          "  --theme-color: \"Matugen\";",
-          "  --hue-rotate: 220deg;",
-          "  color-scheme: only \(if $light then "light" else "dark" end) !important;",
-          "  --scheme: \(if $light then "light" else "dark" end);",
-          "  --scheme-light: var(\(if $light then "--ON" else "--OFF" end));",
-          "  --scheme-dark: var(\(if $light then "--OFF" else "--ON" end));",
-          "  --scheme-color: \(if $light then "white" else "black" end);",
-          "  --scheme-color-inverse: \(if $light then "black" else "white" end);",
-          "  --md-sys-color-source-color: #\($c.primary);",
-          "  --md-sys-color-surface-variant: #\($c.surfaceVariant // $c.surfaceContainerHighest);",
-          (("primary", "secondary", "tertiary") as $r | ($r[:1] | ascii_upcase) + $r[1:] as $R
-            | $r, "\($r)Container", "\($r)Fixed", "\($r)FixedDim",
-              "on\($R)", "on\($R)Container", "on\($R)Fixed", "on\($R)FixedVariant" | role),
-          ("error", "errorContainer", "onError", "onErrorContainer",
-           "background", "onBackground", "surface", "onSurface", "onSurfaceVariant",
-           "surfaceDim", "surfaceBright", "surfaceContainerLowest", "surfaceContainerLow",
-           "surfaceContainer", "surfaceContainerHigh", "surfaceContainerHighest",
-           "inverseSurface", "inverseOnSurface", "inversePrimary",
-           "outline", "outlineVariant" | role),
-          "}"' "$state/scheme.json" > "$tmp"
-      mv "$tmp" "$state/steam-colors.css"
-    '';
-  };
-
   # MangoHud's settings: the layout from dots/MangoHud plus these colours. Open games
   # pick up the new file by themselves.
   mangohudTheme = pkgs.writeShellApplication {
@@ -274,7 +237,6 @@ let
     ${kittyTheme}/bin/caelestia-kitty-theme || true
     ${spotifyTheme}/bin/caelestia-spotify-theme || true
     ${zenTheme}/bin/caelestia-zen-theme || true
-    ${steamTheme}/bin/caelestia-steam-theme || true
     ${mangohudTheme}/bin/caelestia-mangohud-theme || true
     ${tintFolders}/bin/caelestia-tint-folders
   '';
