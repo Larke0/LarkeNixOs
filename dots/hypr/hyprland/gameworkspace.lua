@@ -2,7 +2,8 @@
 -- Games get their own workspace, "games", and Steam Big Picture gets
 -- "bigpicture". Both live on the main monitor. The games to put there are saved
 -- per machine in ~/.local/state/hypr/games.tsv, one "class<TAB>title" per line,
--- and SUPER + ALT + G edits that list.
+-- and SUPER + ALT + G edits that list. Both always have a fullscreen window, see
+-- "Fullscreen" below.
 
 local workspaces = require("hyprland/workspaces")
 local looks = require("hyprland/looks")
@@ -75,7 +76,6 @@ local function fullscreen(win, action)
 	end
 end
 
--- Games fill the screen there. SUPER + SHIFT + F still turns it off for one
 local function move_to_games(win)
 	prepare_switch(GAMES)
 	move_window(win, "name:" .. GAMES, true)
@@ -840,6 +840,96 @@ hl.on("window.close", function(win)
 		end
 	end, { timeout = 300, type = "oneshot" })
 end)
+
+-- -----------------------------------------------------------------------------
+-- Fullscreen
+-- -----------------------------------------------------------------------------
+
+-- Keeps a window fullscreen on games and on bigpicture, whatever turned it off:
+-- a new window, the game itself or a keybind. If there are more windows, it's the
+-- one used last, so a launcher or popup isn't hidden behind the game. Floating
+-- windows are left alone, unless they're a saved game or fill most of the screen.
+local FULLSCREEN_WAIT_MS = 200 -- For windows that are still opening or moving
+-- A window that keeps turning it off would flicker, so this stops after
+-- FULLSCREEN_TRIES in a row, until nothing has changed for FULLSCREEN_RESET_MS
+local FULLSCREEN_TRIES = 5
+local FULLSCREEN_RESET_MS = 3000
+local fullscreen_timer, fullscreen_reset
+local fullscreen_tries = 0
+
+local function fills_screen(win)
+	local monitor, size = win.monitor, win.size
+	return monitor ~= nil
+		and size.x >= monitor.width / monitor.scale * 0.9
+		and size.y >= monitor.height / monitor.scale * 0.9
+end
+
+-- The window to make fullscreen, nil if there is none or one already is
+local function needs_fullscreen(name)
+	local found
+	for _, win in ipairs(windows_on(name)) do
+		if win.fullscreen == 2 then
+			return nil
+		end
+		local fits
+		if name == BIG_PICTURE then
+			fits = is_big_picture(win)
+		else
+			fits = not win.floating or is_saved(win) or fills_screen(win)
+		end
+		if fits and (not found or win.focus_history_id < found.focus_history_id) then
+			found = win
+		end
+	end
+	return found
+end
+
+local function keep_fullscreen()
+	if fullscreen_timer then
+		fullscreen_timer:set_enabled(false)
+	end
+	fullscreen_timer = hl.timer(function()
+		fullscreen_timer = nil
+		local game, big_picture = needs_fullscreen(GAMES), needs_fullscreen(BIG_PICTURE)
+		if not (game or big_picture) or fullscreen_tries >= FULLSCREEN_TRIES then
+			return
+		end
+		fullscreen_tries = fullscreen_tries + 1
+		if game then
+			fullscreen(game, "set")
+		end
+		if big_picture then
+			local window = "address:" .. big_picture.address
+			hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = window }))
+		end
+	end, { timeout = FULLSCREEN_WAIT_MS, type = "oneshot" })
+
+	if fullscreen_reset then
+		fullscreen_reset:set_enabled(false)
+	end
+	fullscreen_reset = hl.timer(function()
+		fullscreen_reset = nil
+		local stopped = fullscreen_tries >= FULLSCREEN_TRIES
+		fullscreen_tries = 0
+		if stopped then
+			keep_fullscreen()
+		end
+	end, { timeout = FULLSCREEN_RESET_MS, type = "oneshot" })
+end
+
+for _, event in ipairs({
+	"window.open",
+	"window.close",
+	"window.move_to_workspace",
+	"window.fullscreen",
+	"window.update_state",
+	"workspace.active",
+}) do
+	hl.on(event, function()
+		keep_fullscreen()
+	end)
+end
+keep_fullscreen() -- After the config reloads too
 
 -- -----------------------------------------------------------------------------
 -- Recorder

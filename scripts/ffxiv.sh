@@ -1,7 +1,8 @@
 # Opens XIVLauncher, or with --play logs in and starts Final Fantasy XIV directly.
 # Before that, it installs or updates ReShade with ffxiv-reshade and sets up or repairs
 # Proton with ffxiv-proton, each in a terminal when needed, and opens Steam if the account
-# needs it. The first time Steam is open, it also adds the game to Steam's library.
+# needs it. The first time Steam is open, it also adds the game to Steam's library,
+# with the cover art of Steam's own version.
 
 cd "$HOME" # Steam's sandbox can't start from some folders, like /etc/nixos
 
@@ -13,7 +14,7 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}/ffxiv-reshade
 usage() {
   echo "Usage: ffxiv                   open XIVLauncher"
   echo "       ffxiv --play            log in with the saved account and start the game"
-  echo "       ffxiv --add-to-steam    put the game in Steam's library again, if you removed it"
+  echo "       ffxiv --add-to-steam    put the game and its cover art in Steam's library again"
 }
 say() {
   echo "$1"
@@ -121,6 +122,45 @@ add_to_steam() {
   touch "$state/steam-added" # So it isn't added again if you remove it
 }
 
+# Prints the ID Steam gave the game in the shortcuts.vdf $1. It's the 4 bytes after
+# "appid", lowest first, and the name and command come right after it
+steam_id() {
+  local hex
+  hex=$(od -An -v -tx1 "$1" | tr -d ' \n' \
+    | grep -oP '02617070696400\K[0-9a-f]{8}(?=014170704e616d6500(?:(?!00)..)*0001457865002266667869762200)' | head -n1) || true
+  [ -z "$hex" ] || echo "$((16#${hex:6:2}${hex:4:2}${hex:2:2}${hex:0:2}))"
+}
+
+# Gives the game in Steam the art of Steam's own Final Fantasy XIV (39210). Art that's
+# already there, such as your own, is kept
+add_art() {
+  local vdf id grid slot tmp failed=0
+  for vdf in "$HOME"/.steam/steam/userdata/*/config/shortcuts.vdf; do
+    [ -e "$vdf" ] || continue
+    id=$(steam_id "$vdf")
+    [ -n "$id" ] || continue
+    grid=${vdf%/*}/grid
+    mkdir -p "$grid"
+    # Cover, wide cover, background and logo: Steam's name for it, then the file there
+    for slot in p.jpg:library_600x900_2x.jpg .jpg:library_header_2x.jpg \
+      _hero.jpg:library_hero_2x.jpg _logo.png:logo_2x.png; do
+      if compgen -G "$grid/$id${slot%%.*}.*" >/dev/null; then continue; fi
+      tmp=$(mktemp "$grid/.ffxiv.XXXXXX")
+      if curl -fsSL -m 30 -o "$tmp" \
+        "https://shared.steamstatic.com/store_item_assets/steam/apps/39210/${slot#*:}" 2>/dev/null; then
+        chmod 644 "$tmp"
+        mv "$tmp" "$grid/$id${slot%%:*}"
+      else
+        rm -f "$tmp"
+        failed=1
+      fi
+    done
+  done
+  [ "$failed" = 0 ] || return 1
+  mkdir -p "$state"
+  touch "$state/steam-art" # So it doesn't come back if you remove it
+}
+
 # Prints what ffxiv-reshade has to do: "install", "update" or nothing
 reshade_needs() {
   local dll=$game/d3d11.dll installed latest
@@ -181,9 +221,10 @@ run_proton() {
 if [ "${1:-}" = --wait-for-steam ]; then wait_for_steam "$2"; exit; fi
 
 if [ "${1:-}" = --add-to-steam ]; then
-  if start_steam && add_to_steam; then say "The game is in Steam's library"; exit; fi
-  say "Couldn't add the game to Steam"
-  exit 1
+  if ! start_steam || ! add_to_steam; then say "Couldn't add the game to Steam"; exit 1; fi
+  if ! add_art; then say "The game is in Steam's library, but its cover art didn't download"; exit 1; fi
+  say "The game is in Steam's library"
+  exit
 fi
 
 if running; then
@@ -209,7 +250,10 @@ if ! running && uses_steam && ! start_steam; then
 fi
 
 # In the background, so the game doesn't wait for it
-if [ ! -e "$state/steam-added" ] && steam_ready 0; then add_to_steam & fi
+{
+  if [ ! -e "$state/steam-added" ] && steam_ready 0; then add_to_steam || true; fi
+  if [ ! -e "$state/steam-art" ] && in_steam; then add_art || true; fi
+} &
 
 $play || exec XIVLauncher.Core
 
