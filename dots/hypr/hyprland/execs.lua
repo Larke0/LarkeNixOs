@@ -12,9 +12,6 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 	hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 
-	-- GPU screen recorder daemon
-	hl.exec_cmd("gsr-ui launch-daemon")
-
 	-- Keep Nautilus loaded in the background, so the first window opens quickly too.
 	-- Without NAUTILUS_PERSIST it quits after 12 seconds with no windows
 	hl.exec_cmd(

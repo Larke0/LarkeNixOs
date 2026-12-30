@@ -1,0 +1,1274 @@
+diff --git a/modules/bar/Bar.qml b/modules/bar/Bar.qml
+index 90166b0..2f45a3c 100644
+--- a/modules/bar/Bar.qml
++++ b/modules/bar/Bar.qml
+@@ -52,7 +52,9 @@ ColumnLayout {
+         if (id === "statusIcons" && Config.bar.popouts.statusIcons) {
+             const items = (ch.item as StatusIcons).items;
+             const icon = items.childAt(items.width / 2, mapToItem(items, 0, y).y);
+-            if (icon) {
++            if (icon?.name === "gamerecorder") {
++                popouts.hasCurrent = false; // It has no popout
++            } else if (icon) {
+                 popouts.currentName = icon.name;
+                 popouts.currentCenter = Qt.binding(() => icon.mapToItem(root, 0, icon.implicitHeight / 2).y);
+                 popouts.hasCurrent = true;
+diff --git a/modules/bar/components/StatusIcons.qml b/modules/bar/components/StatusIcons.qml
+index ffaf2e0..51766dd 100644
+--- a/modules/bar/components/StatusIcons.qml
++++ b/modules/bar/components/StatusIcons.qml
+@@ -18,6 +18,10 @@ StyledRect {
+ 
+     readonly property int spacing: Tokens.spacing.medium / 2
+ 
++    readonly property var recorderEntry: ({
++            id: "gameRecorder"
++        })
++
+     // Index of the first/last entry that isn't collapsed, for edge margin gating
+     readonly property int firstPresent: {
+         const values = model.values;
+@@ -38,6 +42,8 @@ StyledRect {
+     function collapsed(entry: var): bool {
+         if (entry.id === "lockStatus")
+             return !Hypr.capsLock && !Hypr.numLock;
++        if (entry.id === "gameRecorder")
++            return !GameRecorder.replaying && !GameRecorder.recording;
+         return false;
+     }
+ 
+@@ -62,12 +68,40 @@ StyledRect {
+             model: ScriptModel {
+                 id: model
+ 
+-                values: root.Config.bar.statusIcons.values.filter(e => e.enabled)
++                values: [root.recorderEntry, ...root.Config.bar.statusIcons.values.filter(e => e.enabled)]
+             }
+ 
+             DelegateChooser {
+                 role: "id"
+ 
++                // Shown while replay or a recording is on
++                DelegateChoice {
++                    roleValue: "gameRecorder"
++                    delegate: EntryWrapper {
++                        id: recorderWrapper
++
++                        Item {
++                            implicitWidth: recorderIcon.implicitWidth
++                            implicitHeight: recorderWrapper.present ? recorderIcon.implicitHeight : 0
++                            clip: true
++
++                            Behavior on implicitHeight {
++                                Anim {
++                                    type: Anim.SlowEffects
++                                }
++                            }
++
++                            MaterialIcon {
++                                id: recorderIcon
++
++                                anchors.centerIn: parent
++                                text: GameRecorder.paused ? "pause_circle" : GameRecorder.recording ? "screen_record" : "replay"
++                                color: GameRecorder.recording ? Colours.palette.error : root.colour
++                                fill: 1
++                            }
++                        }
++                    }
++                }
+                 DelegateChoice {
+                     roleValue: "lockStatus"
+                     delegate: EntryWrapper {
+diff --git a/modules/osd/Wrapper.qml b/modules/osd/Wrapper.qml
+index b79bbfb..fcb3b49 100644
+--- a/modules/osd/Wrapper.qml
++++ b/modules/osd/Wrapper.qml
+@@ -26,6 +26,9 @@ Item {
+     property real brightness
+ 
+     function show(): void {
++        // Its overlay has these sliders too
++        if (GameRecorder.open)
++            return;
+         screenState.osd = true;
+         timer.restart();
+     }
+diff --git a/modules/recorder/Content.qml b/modules/recorder/Content.qml
+new file mode 100644
+index 0000000..8825a63
+--- /dev/null
++++ b/modules/recorder/Content.qml
+@@ -0,0 +1,949 @@
++pragma ComponentBehavior: Bound
++
++// A toolbar like the screenshot tool's (modules/overlays/CaptureSurface.qml), with
++// a second row that slides out of it for the buttons with more options. Works with
++// the mouse, the arrow keys with Enter and Escape, and a controller
++// (scripts/controller-home.py in the NixOS config turns its buttons into those
++// keys while this is open).
++
++import QtQuick
++import QtQuick.Effects
++import QtQuick.Layouts
++import Quickshell
++import Caelestia.Blobs
++import Caelestia.Components
++import Caelestia.Config
++import Caelestia.Scheme
++import qs.components
++import qs.components.annotation
++import qs.components.controls
++import qs.services
++
++Item {
++    id: root
++
++    required property ShellScreen screen
++    required property real contentOpacity
++    property bool open // Set a moment after this loads, for it to slide in
++
++    readonly property list<string> buttons: ["replay", "save", "record", "pause", "mic", "controls", "settings"]
++    property string current: GameRecorder.replaying ? "save" : "record"
++    property string card // The open menu: "", "save", "controls" or "settings"
++    property string lastCard: "save" // Still there while it closes
++    property int cardIndex
++    property bool devicesOpen // The list of sound devices, under the controls
++    property int deviceIndex
++
++    // Changed settings, until they are saved a moment later. Each change starts
++    // replay again, so this waits for the last one.
++    property var pending: ({})
++
++    readonly property int length: GameRecorder.settings.replaySeconds ?? 60
++    // Shorter clips than what is kept, then all of it
++    readonly property list<int> clips: [30, 60, 300].filter(s => s < length).concat(length)
++
++    readonly property var rows: [
++        {
++            key: "autoReplay",
++            icon: "stadia_controller",
++            label: "Auto replay",
++            options: [[false, "Off"], [true, "On"]]
++        },
++        {
++            key: "replaySeconds",
++            icon: "timer",
++            label: "Replay length",
++            options: [[30, "30 s"], [60, "1 min"], [300, "5 min"], [600, "10 min"]]
++        },
++        {
++            key: "replayStorage",
++            icon: "memory",
++            label: "Keep replay in",
++            options: [["ram", "RAM"], ["disk", "Disk"]]
++        },
++        {
++            key: "replayKbps",
++            icon: "speed",
++            label: "Replay quality",
++            options: [[20000, "20 Mbps"], [40000, "40 Mbps"], [60000, "60 Mbps"]]
++        },
++        {
++            key: "target",
++            icon: "crop_free",
++            label: "Record",
++            options: [["screen", "Screen"], ["region", "Area"], ["window", "Window"]]
++        },
++        {
++            key: "recordQuality",
++            icon: "high_quality",
++            label: "Record quality",
++            options: [["high", "High"], ["very_high", "Very high"], ["ultra", "Ultra"]]
++        },
++        {
++            key: "fps",
++            icon: "animation",
++            label: "Smoothness",
++            options: [[30, "30 fps"], [60, "60 fps"], [120, "120 fps"]]
++        }
++    ]
++
++    readonly property var monitor: Brightness.getMonitorForScreen(screen)
++    // A laptop's HDMI outputs are always there, also with nothing plugged in
++    readonly property bool hasOtherScreen: Quickshell.screens.some(s => !s.name.startsWith("eDP"))
++    readonly property var soundDevices: Audio.sinks.filter(n => n === Audio.sink || hasOtherScreen || !/HDMI|DisplayPort/.test(n.description))
++
++    // How many things there are in the open menu
++    readonly property int cardCount: card === "save" ? clips.length : card === "controls" ? 3 : rows.length + 1
++
++    function changeControl(index: int, step: int): void {
++        if (index === 0) {
++            if (step > 0)
++                Audio.incrementVolume(0);
++            else
++                Audio.decrementVolume(0);
++        } else if (index === 1) {
++            if (step < 0)
++                toggleDevices();
++        } else {
++            monitor?.setBrightness(monitor.brightness + step * GlobalConfig.services.brightnessIncrement);
++        }
++    }
++
++    function toggleDevices(): void {
++        deviceIndex = Math.max(0, soundDevices.findIndex(n => n === Audio.sink));
++        devicesOpen = !devicesOpen;
++    }
++
++    function chooseDevice(index: int): void {
++        if (soundDevices[index])
++            Audio.setAudioSink(soundDevices[index]);
++        devicesOpen = false;
++    }
++
++    function deviceName(node: var): string {
++        const name = node?.nickname || node?.description || node?.name || "No device";
++        return name.length > 28 ? `${name.slice(0, 27)}…` : name;
++    }
++
++    function openVideos(): void {
++        Quickshell.execDetached([...GlobalConfig.general.apps.explorer, GameRecorder.settings.recordDir]);
++        GameRecorder.open = false;
++    }
++
++    function setting(key: string): var {
++        if (key === "target")
++            return GameRecorder.target;
++        return pending[key] ?? GameRecorder.settings[key];
++    }
++
++    function change(row: int, step: int): void {
++        if (row === rows.length) // The folder, after the settings
++            return;
++        const {
++            key,
++            options
++        } = rows[row];
++        const index = options.findIndex(o => o[0] === setting(key)) + step;
++        const value = options[(index + options.length) % options.length][0];
++        if (key === "target") {
++            GameRecorder.target = value;
++            return;
++        }
++        pending = Object.assign({}, pending, {
++            [key]: value
++        });
++        saveTimer.restart();
++    }
++
++    function saveSettings(): void {
++        saveTimer.stop();
++        for (const [key, value] of Object.entries(pending))
++            if (GameRecorder.settings[key] !== value)
++                GameRecorder.set(key, value);
++    }
++
++    function lengthName(seconds: int): string {
++        return seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
++    }
++
++    function describe(button: string): string {
++        if (card === "save")
++            return "Save the last";
++        if (card === "controls")
++            return ["Volume", "Sound device", "Brightness"][cardIndex];
++        if (card === "settings")
++            return rows[cardIndex]?.label ?? "Open videos";
++        switch (button) {
++        case "replay":
++            return GameRecorder.replaying ? `Replay ${GameRecorder.formatTime(GameRecorder.replayFilled)}` : "Replay is off";
++        case "save":
++            return "Save clip";
++        case "record":
++            return GameRecorder.recording ? `Stop ${GameRecorder.formatTime(GameRecorder.recordedSeconds)}` : "Record";
++        case "pause":
++            return GameRecorder.paused ? "Resume" : "Pause";
++        case "mic":
++            return GameRecorder.settings.mic ? "Mic is on" : "Mic is off";
++        case "controls":
++            return "Sound & screen";
++        default:
++            return "Settings";
++        }
++    }
++
++    function isVisible(button: string): bool {
++        return button !== "pause" || GameRecorder.recording;
++    }
++
++    function isDisabled(button: string): bool {
++        return button === "save" && !GameRecorder.replaying;
++    }
++
++    function move(step: int): void {
++        const usable = buttons.filter(b => isVisible(b) && !isDisabled(b));
++        const index = usable.indexOf(current);
++        current = usable[Math.max(0, Math.min(usable.length - 1, index + step))];
++    }
++
++    function openCard(name: string): void {
++        saveSettings();
++        card = card === name ? "" : name;
++        cardIndex = card === "save" ? clips.length - 1 : 0;
++    }
++
++    function saveClip(seconds: int): void {
++        GameRecorder.run("replay", "save", seconds);
++        GameRecorder.open = false;
++    }
++
++    function press(button: string): void {
++        if (isDisabled(button))
++            return;
++        current = button;
++        if (button === "save" || button === "controls" || button === "settings") {
++            openCard(button);
++            return;
++        }
++        openCard("");
++        if (button === "replay") {
++            GameRecorder.run("replay", GameRecorder.replaying ? "stop" : "start");
++        } else if (button === "record") {
++            GameRecorder.run("record", "toggle", GameRecorder.target);
++            GameRecorder.open = false;
++        } else if (button === "pause") {
++            GameRecorder.run("record", "pause");
++        } else if (button === "mic") {
++            GameRecorder.set("mic", !GameRecorder.settings.mic);
++        }
++    }
++
++    // Where the bar goes. The menu follows it.
++    readonly property real barY: open ? 0 : -barBg.height - 10
++
++    onCardChanged: {
++        devicesOpen = false;
++        if (card)
++            lastCard = card;
++    }
++    Component.onCompleted: {
++        forceActiveFocus();
++        open = Qt.binding(() => GameRecorder.open);
++    }
++
++    Keys.onPressed: event => {
++        event.accepted = true;
++        const step = event.key === Qt.Key_Left || event.key === Qt.Key_Down ? -1 : 1;
++        switch (event.key) {
++        case Qt.Key_Left:
++        case Qt.Key_Right:
++            devicesOpen = false;
++            if (card)
++                cardIndex = Math.max(0, Math.min(cardCount - 1, cardIndex + step));
++            else
++                move(step);
++            break;
++        case Qt.Key_Up:
++        case Qt.Key_Down:
++            // Held, it only moves the sliders on
++            if (devicesOpen)
++                deviceIndex = Math.max(0, Math.min(soundDevices.length - 1, deviceIndex - step));
++            else if (card === "controls" && !(event.isAutoRepeat && cardIndex === 1))
++                changeControl(cardIndex, step);
++            else if (card === "settings" && !event.isAutoRepeat)
++                change(cardIndex, step);
++            break;
++        case Qt.Key_Return:
++        case Qt.Key_Enter:
++        case Qt.Key_Space:
++            if (event.isAutoRepeat)
++                break;
++            if (devicesOpen)
++                chooseDevice(deviceIndex);
++            else if (card === "save")
++                saveClip(clips[cardIndex]);
++            else if (card === "settings" && cardIndex === rows.length)
++                openVideos();
++            else if (card === "settings")
++                change(cardIndex, 1);
++            else if (card === "controls" && cardIndex === 1)
++                toggleDevices();
++            else if (!card)
++                press(current);
++            break;
++        case Qt.Key_Escape:
++            if (devicesOpen)
++                devicesOpen = false;
++            else if (card)
++                openCard("");
++            else
++                GameRecorder.open = false;
++            break;
++        default:
++            event.accepted = false;
++        }
++    }
++
++    Timer {
++        id: saveTimer
++
++        interval: 900
++        onTriggered: root.saveSettings()
++    }
++
++    Connections {
++        function onOpenChanged(): void {
++            if (!GameRecorder.open) {
++                root.saveSettings();
++                return;
++            }
++            // Opened again while it was fading out
++            root.forceActiveFocus();
++            root.card = "";
++            root.pending = {};
++        }
++
++        // The saved settings are in it now
++        function onStatusChanged(): void {
++            if (!saveTimer.running)
++                root.pending = {};
++            if (root.isDisabled(root.current) || !root.isVisible(root.current)) {
++                root.current = "record";
++                if (root.card === "save")
++                    root.card = "";
++            }
++        }
++
++        target: GameRecorder
++    }
++
++    // One shape that grows out of the edge of the screen, like the toolbar of the
++    // screenshot tool (modules/overlays/CaptureSurface.qml)
++    Item {
++        anchors.fill: parent
++        layer.enabled: true
++        layer.effect: MultiEffect {
++            shadowEnabled: true
++            blurMax: 15
++            shadowColor: Qt.alpha("black", 0.4)
++        }
++
++        BlobGroup {
++            id: blobs
++
++            smoothing: root.Tokens.rounding.extraLargeIncreased
++            color: Colours.palette.secondaryContainer
++
++            Behavior on color {
++                CAnim {}
++            }
++        }
++
++        BlobInvertedRect {
++            group: blobs
++            anchors.fill: parent
++        }
++
++        BlobRect {
++            id: barBg
++
++            group: blobs
++            anchors.horizontalCenter: parent.horizontalCenter
++            y: root.barY
++            radius: Tokens.rounding.extraExtraLarge
++            implicitWidth: bar.implicitWidth
++            implicitHeight: bar.implicitHeight
++            deformScale: 0.00005 * Config.appearance.deformScale
++
++            Behavior on y {
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++        }
++
++        BlobRect {
++            id: menuBg
++
++            readonly property bool isOut: y + height > barBg.y + barBg.height + 1
++
++            group: blobs
++            anchors.horizontalCenter: parent.horizontalCenter
++            // Behind the bar while closed
++            y: root.open && root.card ? root.barY + barBg.height : root.barY + barBg.height / 2 - menu.contentHeight
++            radius: Tokens.rounding.extraExtraLarge
++            // Not wider than the bar while closed, to be hidden behind it
++            implicitWidth: root.open && root.card ? menu.contentWidth : Math.min(menu.contentWidth, bar.ownWidth - radius * 2)
++            implicitHeight: menu.contentHeight
++            deformScale: 0.00005 * Config.appearance.deformScale
++
++            Behavior on y {
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++
++            Behavior on implicitWidth {
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++
++            // From one menu to the other
++            Behavior on implicitHeight {
++                enabled: menuBg.isOut
++
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++        }
++
++        // A tab that curves down from the middle of the settings
++        BlobRect {
++            id: noteBg
++
++            readonly property bool isOpen: root.open && root.card === "settings"
++            readonly property real overlap: radius // Its upper corners stay inside the menu
++
++            group: blobs
++            anchors.horizontalCenter: parent.horizontalCenter
++            y: (isOpen ? root.barY + barBg.height + settingsMenu.implicitHeight : root.barY + barBg.height / 2 - note.height) - overlap
++            radius: Tokens.rounding.large
++            implicitWidth: note.implicitWidth + Tokens.padding.extraLarge * 2
++            implicitHeight: note.height + overlap
++            deformScale: 0.00005 * Config.appearance.deformScale
++
++            Behavior on y {
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++        }
++
++        // The list of sound devices, out of the button for them
++        BlobRect {
++            id: devicesBg
++
++            readonly property bool isOpen: root.open && root.devicesOpen
++            readonly property real overlap: radius // Its upper corners stay inside the menu
++
++            group: blobs
++            x: menuBg.x + (menuBg.width - controlsMenu.width) / 2 + controlsRow.x + deviceButton.x + (deviceButton.width - width) / 2
++            y: (isOpen ? root.barY + barBg.height + controlsMenu.implicitHeight : root.barY + barBg.height / 2 - devices.fullHeight) - overlap
++            radius: Tokens.rounding.extraLarge
++            implicitWidth: deviceList.implicitWidth + Tokens.padding.small * 2
++            implicitHeight: devices.fullHeight + overlap
++            deformScale: 0.00005 * Config.appearance.deformScale
++
++            Behavior on y {
++                Anim {
++                    type: Anim.SlowEffects
++                }
++            }
++        }
++    }
++
++    // The row of buttons. Clicks on it don't close the overlay.
++    MouseArea {
++        id: bar
++
++        x: barBg.x
++        y: barBg.y
++        readonly property real ownWidth: row.implicitWidth + Tokens.padding.small * 2
++
++        // Always wider than the menu, by enough for their corners to join well
++        implicitWidth: Math.max(ownWidth, root.card ? menu.contentWidth + barBg.radius * 2 : 0)
++        implicitHeight: row.implicitHeight + Tokens.padding.small * 2
++        clip: true
++        opacity: root.contentOpacity
++        hoverEnabled: true
++
++        transform: Matrix4x4 {
++            matrix: barBg.deformMatrix
++        }
++
++        // Together with the menu
++        Behavior on implicitWidth {
++            Anim {
++                type: Anim.SlowEffects
++            }
++        }
++
++        RowLayout {
++            id: row
++
++            anchors.centerIn: parent
++            spacing: Tokens.spacing.medium
++
++            MaterialIcon {
++                Layout.leftMargin: Tokens.padding.medium
++                text: GameRecorder.recording ? "screen_record" : "videocam"
++                color: GameRecorder.recording ? Colours.palette.error : Colours.palette.onSecondaryContainer
++                fontStyle: Tokens.font.icon.medium
++            }
++
++            // What the highlighted button does
++            StyledText {
++                Layout.preferredWidth: 165 // The buttons stay in place
++                text: root.describe(root.current)
++                color: Colours.palette.onSecondaryContainer
++                font: Tokens.font.body.medium
++                elide: Text.ElideRight
++            }
++
++            ButtonRow {
++                spacing: Tokens.spacing.extraSmall
++
++                BarButton {
++                    button: "replay"
++                    icon: "replay"
++                    isToggle: true
++                    checked: GameRecorder.replaying
++                }
++
++                BarButton {
++                    button: "save"
++                    icon: "movie"
++                    isToggle: true
++                    checked: root.card === "save"
++                }
++            }
++
++            Separator {}
++
++            ButtonRow {
++                spacing: Tokens.spacing.extraSmall
++
++                BarButton {
++                    button: "record"
++                    icon: GameRecorder.recording ? "stop" : "screen_record"
++                    isToggle: true
++                    checked: GameRecorder.recording
++                }
++
++                BarButton {
++                    button: "pause"
++                    icon: GameRecorder.paused ? "play_arrow" : "pause"
++                    isToggle: true
++                    checked: GameRecorder.paused
++                }
++
++                BarButton {
++                    button: "mic"
++                    icon: GameRecorder.settings.mic ? "mic" : "mic_off"
++                    isToggle: true
++                    checked: GameRecorder.settings.mic ?? false
++                }
++            }
++
++            Separator {}
++
++            ButtonRow {
++                spacing: Tokens.spacing.extraSmall
++
++                BarButton {
++                    button: "controls"
++                    icon: "tune"
++                    isToggle: true
++                    checked: root.card === "controls"
++                }
++
++                BarButton {
++                    button: "settings"
++                    icon: "settings"
++                    isToggle: true
++                    checked: root.card === "settings"
++                }
++            }
++        }
++    }
++
++    // What is in the menu, cut off where the bar starts
++    MouseArea {
++        id: menu
++
++        readonly property Item content: root.lastCard === "settings" ? settingsMenu : root.lastCard === "controls" ? controlsMenu : saveMenu
++        readonly property real contentWidth: content.implicitWidth
++        readonly property real contentHeight: content.implicitHeight
++        readonly property real pivotY: menuBg.y - y + menuBg.height / 2
++
++        x: menuBg.x
++        y: Math.max(menuBg.y, barBg.y + barBg.height)
++        width: menuBg.width
++        height: Math.max(0, menuBg.y + menuBg.height - y)
++        clip: true
++        visible: height > 0
++        enabled: root.card !== ""
++        opacity: root.contentOpacity
++        hoverEnabled: true
++
++        transform: [
++            Translate {
++                x: -menu.width / 2
++                y: -menu.pivotY
++            },
++            Matrix4x4 {
++                matrix: menuBg.rawDeformMatrix
++            },
++            Translate {
++                x: menu.width / 2
++                y: menu.pivotY
++            }
++        ]
++
++        // How much to save
++        Menu {
++            id: saveMenu
++
++            name: "save"
++            implicitWidth: clipRow.implicitWidth + Tokens.padding.small * 2
++            implicitHeight: clipRow.implicitHeight + Tokens.padding.small * 2
++
++            RowLayout {
++                id: clipRow
++
++                anchors.centerIn: parent
++                spacing: Tokens.spacing.extraSmall
++
++                Repeater {
++                    model: root.clips
++
++                    MenuButton {
++                        required property int modelData
++
++                        icon: "history"
++                        text: root.lengthName(modelData)
++                        onClicked: root.saveClip(modelData)
++                    }
++                }
++            }
++        }
++
++        Menu {
++            id: controlsMenu
++
++            name: "controls"
++            implicitWidth: controlsRow.implicitWidth + Tokens.padding.small * 2
++            implicitHeight: controlsRow.implicitHeight + Tokens.padding.small * 2
++
++            RowLayout {
++                id: controlsRow
++
++                anchors.centerIn: parent
++                spacing: Tokens.spacing.small
++
++                SliderControl {
++                    index: 0
++                    icon: Audio.muted || Audio.volume <= 0 ? "volume_off" : "volume_up"
++                    to: GlobalConfig.services.maxVolume
++                    value: Audio.muted ? 0 : Audio.volume
++                    onMoved: v => Audio.setVolume(v)
++                }
++
++                MenuButton {
++                    id: deviceButton
++
++                    index: 1
++                    icon: root.devicesOpen ? "expand_less" : "expand_more"
++                    text: root.deviceName(Audio.sink)
++                    onClicked: root.toggleDevices()
++                }
++
++                SliderControl {
++                    index: 2
++                    icon: "brightness_6"
++                    value: root.monitor?.brightness || 0
++                    onMoved: v => root.monitor?.setBrightness(v)
++                }
++            }
++        }
++
++        // Each click goes to the next value
++        Menu {
++            id: settingsMenu
++
++            name: "settings"
++            implicitWidth: settingsRow.implicitWidth + Tokens.padding.small * 2
++            implicitHeight: settingsRow.implicitHeight + Tokens.padding.small * 2
++
++            RowLayout {
++                id: settingsRow
++
++                anchors.centerIn: parent
++                spacing: Tokens.spacing.extraSmall
++
++                Repeater {
++                    model: root.rows.length
++
++                    MenuButton {
++                        readonly property var info: root.rows[index]
++
++                        icon: info.icon
++                        text: info.options.find(o => o[0] === root.setting(info.key))?.[1] ?? "Custom"
++                        onClicked: root.change(index, 1)
++                    }
++                }
++
++                MenuButton {
++                    index: root.rows.length
++                    icon: "folder_open"
++                    text: "Videos"
++                    onClicked: root.openVideos()
++                }
++            }
++        }
++    }
++
++    // The sound devices, cut off where the menu starts
++    MouseArea {
++        id: devices
++
++        readonly property real fullHeight: deviceList.implicitHeight + Tokens.padding.small
++        readonly property real listY: devicesBg.y + devicesBg.overlap
++
++        x: devicesBg.x
++        y: Math.max(listY, menuBg.y + menuBg.height)
++        width: devicesBg.width
++        height: Math.max(0, listY + fullHeight - y)
++        clip: true
++        visible: height > 0
++        enabled: root.devicesOpen
++        hoverEnabled: true
++        opacity: devicesBg.isOpen ? root.contentOpacity : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
++
++        ColumnLayout {
++            id: deviceList
++
++            x: Tokens.padding.small
++            y: devices.listY - devices.y
++            spacing: Tokens.spacing.extraSmall
++
++            Repeater {
++                model: root.soundDevices
++
++                IconTextButton {
++                    id: device
++
++                    required property var modelData
++                    required property int index
++
++                    Layout.fillWidth: true
++                    isRound: true
++                    horizontalPadding: Tokens.padding.large
++                    inactiveColour: Colours.palette.primaryContainer
++                    inactiveOnColour: Colours.palette.onPrimaryContainer
++                    icon: checked ? "check" : "speaker"
++                    text: root.deviceName(modelData)
++                    checked: modelData === Audio.sink
++                    onHoveredChanged: {
++                        if (hovered)
++                            root.deviceIndex = index;
++                    }
++                    onClicked: root.chooseDevice(index)
++
++                    Ring {
++                        target: device
++                        // Stands out from the one in use too
++                        anchors.margins: device.internalChecked ? -3 : 0
++                        visible: root.deviceIndex === device.index
++                    }
++                }
++            }
++        }
++    }
++
++    // How much replay takes with these settings
++    StyledText {
++        id: note
++
++        readonly property int megabytes: root.setting("replayKbps") / 8 / 1000 * root.setting("replaySeconds")
++        readonly property string size: megabytes < 1000 ? `${megabytes} MB` : `${(megabytes / 1000).toFixed(1)} GB`
++        readonly property bool onDisk: root.setting("replayStorage") === "disk"
++        readonly property bool wearsSsd: onDisk && (GameRecorder.settings.replayDiskIsSsd ?? true)
++        readonly property bool isWarning: wearsSsd || (!onDisk && megabytes > 1500)
++
++        anchors.horizontalCenter: parent.horizontalCenter
++        y: noteBg.y + noteBg.overlap
++        // As much space below it as there is above it, up to the settings
++        height: implicitHeight + Tokens.padding.small
++        verticalAlignment: Text.AlignTop
++        text: wearsSsd ? "Replay always writes to the SSD" : `Replay uses ${size} of ${onDisk ? "disk" : "RAM"}`
++        color: isWarning ? Colours.palette.error : Qt.alpha(Colours.palette.onSecondaryContainer, 0.7)
++        font: Tokens.font.label.small
++        opacity: noteBg.isOpen ? root.contentOpacity : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
++    }
++
++    component Menu: Item {
++        required property string name
++        readonly property bool isOpen: root.card === name
++
++        anchors.horizontalCenter: parent?.horizontalCenter
++        y: menuBg.y - menu.y // Slides with the menu
++        width: implicitWidth
++        height: implicitHeight
++        enabled: isOpen
++        visible: opacity > 0
++        opacity: isOpen ? 1 : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
++    }
++
++    component BarButton: ToolbarButton {
++        id: barButton
++
++        required property string button
++
++        visible: root.isVisible(button)
++        disabled: root.isDisabled(button)
++        onHoveredChanged: {
++            if (hovered && !root.card)
++                root.current = button;
++        }
++        onClicked: {
++            root.press(button);
++            internalChecked = checked; // Changes when it really turned on
++        }
++
++        Ring {
++            target: barButton
++            visible: root.current === barButton.button && !root.card && !barButton.disabled
++        }
++    }
++
++    component MenuButton: IconTextButton {
++        id: menuButton
++
++        required property int index
++
++        shapeMorph: true
++        isRound: true
++        horizontalPadding: Tokens.padding.large
++        inactiveColour: Colours.palette.primaryContainer
++        inactiveOnColour: Colours.palette.onPrimaryContainer
++        onHoveredChanged: {
++            if (hovered)
++                root.cardIndex = index;
++        }
++
++        Ring {
++            target: menuButton
++            visible: root.cardIndex === menuButton.index && !root.devicesOpen
++        }
++    }
++
++    component SliderControl: Item {
++        id: sliderControl
++
++        required property int index
++        required property string icon
++        property alias to: slider.to
++        property alias value: slider.value
++
++        signal moved(value: real)
++
++        implicitWidth: sliderRow.implicitWidth + Tokens.padding.medium * 2
++        Layout.fillHeight: true
++
++        HoverHandler {
++            onHoveredChanged: {
++                if (hovered)
++                    root.cardIndex = sliderControl.index;
++            }
++        }
++
++        RowLayout {
++            id: sliderRow
++
++            anchors.centerIn: parent
++            spacing: Tokens.spacing.small
++
++            MaterialIcon {
++                text: sliderControl.icon
++                color: Colours.palette.onSecondaryContainer
++                fontStyle: Tokens.font.icon.medium
++            }
++
++            StyledSlider {
++                id: slider
++
++                handleHeight: dragging ? 2.8 : 2.4
++                bgColour: Colours.palette.primaryContainer
++                onInteraction: v => sliderControl.moved(valueAt(v))
++            }
++
++            StyledText {
++                Layout.preferredWidth: 40
++                horizontalAlignment: Text.AlignRight
++                text: `${Math.round(sliderControl.value * 100)}%`
++                color: Colours.palette.onSecondaryContainer
++                font: Tokens.font.label.medium
++            }
++        }
++
++        Ring {
++            visible: root.cardIndex === sliderControl.index
++        }
++    }
++
++    // Where you are, for the keyboard and controller
++    component Ring: Rectangle {
++        property ButtonBase target
++
++        anchors.fill: parent
++        // The same as its button's (reading that one makes a binding loop)
++        radius: target?.pressed ? target.pressedRadius : target?.internalChecked ? target.checkedRadius : height / 2 * Math.min(1, Tokens.rounding.scale)
++        color: "transparent"
++        border.width: 2
++        border.color: Colours.palette.primary
++
++        Behavior on radius {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
++    }
++
++    component Separator: StyledRect {
++        Layout.fillHeight: true
++        Layout.topMargin: Tokens.padding.small
++        Layout.bottomMargin: Tokens.padding.small
++        implicitWidth: 1
++        color: Qt.alpha(Colours.palette.onSecondaryContainer, 0.3)
++    }
++}
+diff --git a/modules/recorder/Recorder.qml b/modules/recorder/Recorder.qml
+new file mode 100644
+index 0000000..4a8a8ed
+--- /dev/null
++++ b/modules/recorder/Recorder.qml
+@@ -0,0 +1,73 @@
++pragma ComponentBehavior: Bound
++
++// The game recorder's overlay, over the game. SUPER + G held on the games
++// workspace, or the controller's Home button held, opens it (see
++// dots/hypr/hyprland/gameworkspace.lua in the NixOS config).
++
++import QtQuick
++import Quickshell
++import Quickshell.Hyprland
++import Quickshell.Wayland
++import qs.components
++import qs.components.containers
++import qs.services
++
++Scope {
++    id: root
++
++    property real shown: GameRecorder.open ? 1 : 0
++    property ShellScreen screen
++
++    Behavior on shown {
++        Anim {
++            type: Anim.SlowEffects // As long as it takes to slide out
++        }
++    }
++
++    Connections {
++        function onOpenChanged(): void {
++            if (GameRecorder.open)
++                root.screen = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
++        }
++
++        target: GameRecorder
++    }
++
++    LazyLoader {
++        active: GameRecorder.open || root.shown > 0
++
++        StyledWindow {
++            screen: root.screen
++            name: "game-recorder"
++            animType: StyledWindow.NoAnim
++
++            anchors.left: true
++            anchors.right: true
++            anchors.top: true
++            anchors.bottom: true
++
++            WlrLayershell.layer: WlrLayer.Overlay
++            WlrLayershell.exclusionMode: ExclusionMode.Ignore
++            WlrLayershell.keyboardFocus: GameRecorder.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
++            mask: GameRecorder.open ? null : empty
++
++            Region {
++                id: empty
++            }
++
++            // A click on the game closes the overlay
++            MouseArea {
++                anchors.fill: parent
++                onClicked: GameRecorder.open = false
++            }
++
++            Content {
++                anchors.fill: parent
++                screen: root.screen
++                contentOpacity: root.shown
++
++                focus: true
++            }
++        }
++    }
++}
+diff --git a/services/GameRecorder.qml b/services/GameRecorder.qml
+new file mode 100644
+index 0000000..840b667
+--- /dev/null
++++ b/services/GameRecorder.qml
+@@ -0,0 +1,117 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import Caelestia
++import qs.services
++
++// The game recorder: replay and recordings. The game-recorder command from the
++// NixOS config (scripts/game-recorder.sh) does the work, and writes what it's
++// doing to a file that this reads.
++Singleton {
++    id: root
++
++    readonly property string workspace: "games"
++    readonly property bool onGames: Hypr.focusedWorkspace?.name === workspace
++    property bool open // The overlay
++    property string target: "screen" // What to record: screen, region or window
++
++    property var status: ({})
++    readonly property var settings: status.settings ?? ({})
++
++    readonly property bool replaying: !!status.replay
++    readonly property int replaySeconds: status.replay?.seconds ?? 0
++    readonly property bool recording: !!status.record
++    readonly property bool paused: recording && status.record.pausedAt !== null
++    readonly property real recordedSeconds: recording ? Math.max(0, (paused ? status.record.pausedAt : now) - status.record.since) : 0
++    // How much a save would have right now
++    readonly property real replayFilled: replaying ? Math.min(replaySeconds, Math.max(0, now - status.replay.since)) : 0
++
++    property real now: Date.now() / 1000
++
++    function run(...args): void {
++        Quickshell.execDetached(["game-recorder", ...args.map(String)]);
++    }
++
++    function set(key: string, value: var): void {
++        run("set", key, value);
++    }
++
++    function formatTime(seconds: real): string {
++        const s = Math.floor(seconds);
++        const pad = n => String(n).padStart(2, "0");
++        const h = Math.floor(s / 3600);
++        return `${h > 0 ? `${h}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`;
++    }
++
++    function toggle(): void {
++        if (open)
++            open = false;
++        else if (onGames)
++            open = true;
++        else
++            Toaster.toast("Game recorder", "It opens on the games workspace", "sports_esports");
++    }
++
++    onOnGamesChanged: {
++        if (!onGames)
++            open = false;
++    }
++
++    // Tells the controller script (scripts/controller-home.py) that its buttons
++    // are for the overlay
++    onOpenChanged: run("overlay", open ? "open" : "closed")
++
++    // Also creates the file, so there is something to watch
++    Component.onCompleted: run("overlay", "closed")
++
++    Timer {
++        running: root.recording || (root.open && root.replaying)
++        interval: 500
++        repeat: true
++        triggeredOnStart: true
++        onTriggered: root.now = Date.now() / 1000
++    }
++
++    Timer {
++        id: retry
++
++        interval: 1000
++        onTriggered: file.reload()
++    }
++
++    FileView {
++        id: file
++
++        path: `${Quickshell.env("XDG_RUNTIME_DIR")}/game-recorder/status.json`
++        printErrors: false
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: {
++            try {
++                root.status = JSON.parse(text());
++                root.now = Date.now() / 1000;
++            } catch (error) {
++                retry.restart(); // Read while it was being written
++            }
++        }
++        onLoadFailed: retry.restart()
++    }
++
++    IpcHandler {
++        target: "gameRecorder"
++
++        function toggle(): void {
++            root.toggle();
++        }
++
++        function close(): void {
++            root.open = false;
++        }
++
++        function isOpen(): bool {
++            return root.open;
++        }
++    }
++}
+diff --git a/shell.qml b/shell.qml
+index d3570bc..e8d3fdb 100644
+--- a/shell.qml
++++ b/shell.qml
+@@ -12,6 +12,7 @@ import qs.modules.background
+ import qs.modules.drawers
+ import qs.modules.lock
+ import qs.modules.polkit
++import qs.modules.recorder
+ import qs.daemons
+ 
+ ShellRoot {
+@@ -53,6 +54,9 @@ ShellRoot {
+     // Password prompts for polkit
+     Polkit {}
+ 
++    // Replay and recordings of games
++    Recorder {}
++
+     // Daemons
+     Shortcuts {}
+     IpcReceiver {}

@@ -18,6 +18,7 @@
         ../modules/caelestia-brightness.patch # Notice brightness changes made by keybinds
         ../modules/caelestia-polkit.patch # Password prompts for polkit, in place of GNOME's
         ../modules/caelestia-hidden-tray.patch # Arrow in the tray that opens the hidden icons
+        ../modules/caelestia-recorder.patch # Game recorder overlay (see recorder.nix)
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
@@ -81,7 +82,6 @@
           hiddenIcons = [
             "Steam"
             "Spotify"
-            "gpu-screen-recorder-ui"
             "Sunshine" # Still sends its notifications, as toasts
           ];
           recolour = false;

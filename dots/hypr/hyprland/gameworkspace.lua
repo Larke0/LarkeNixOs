@@ -889,6 +889,42 @@ hl.on("window.close", function(win)
 end)
 
 -- -----------------------------------------------------------------------------
+-- Recorder
+-- -----------------------------------------------------------------------------
+
+-- Tells scripts/game-recorder.sh when games gets its first window and loses its
+-- last one, to turn replay on and off. Waits before saying it's empty, because a
+-- launcher can close before its game opens.
+local RECORDER_WAIT_MS = 500
+local RECORDER_EMPTY_MS = 5000
+local recorder_state, recorder_timer
+
+local function update_recorder(waited)
+	if recorder_timer then
+		recorder_timer:set_enabled(false)
+	end
+	recorder_timer = hl.timer(function()
+		recorder_timer = nil
+		local state = #windows_on(GAMES) > 0 and "on" or "off"
+		if state == recorder_state then
+			return
+		elseif state == "off" and not waited then
+			update_recorder(true)
+			return
+		end
+		recorder_state = state
+		hl.exec_cmd("game-recorder games " .. state)
+	end, { timeout = waited and RECORDER_EMPTY_MS or RECORDER_WAIT_MS, type = "oneshot" })
+end
+
+for _, event in ipairs({ "window.open", "window.close", "window.move_to_workspace" }) do
+	hl.on(event, function()
+		update_recorder()
+	end)
+end
+update_recorder() -- After the config reloads too
+
+-- -----------------------------------------------------------------------------
 -- Keybinds
 -- -----------------------------------------------------------------------------
 
@@ -921,7 +957,8 @@ hl.bind("SUPER + G", function()
 			if tap then
 				toggle_games()
 			else
-				hl.exec_cmd("gsr-ui-cli toggle-show")
+				-- Only opens on games (services/GameRecorder.qml in Caelestia)
+				hl.exec_cmd("caelestia shell ipc gameRecorder toggle")
 			end
 		end
 	end, { timeout = POLL_MS, type = "repeat" })

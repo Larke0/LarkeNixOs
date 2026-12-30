@@ -17,6 +17,7 @@
     ./ffxiv.nix
     ./flatpak.nix
     ./rebuild.nix
+    ./recorder.nix
     ./screenshots.nix
     ./shell.nix
     ./spotify.nix

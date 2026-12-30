@@ -99,20 +99,18 @@ hl.bind("SUPER + SUPER_L", launch_menu, { release = true })
 hl.bind("SUPER_L", disable_scroll, { non_blocking = true, locked = true, transparent = true })
 hl.bind("SUPER + SUPER_L", enable_scroll, { release = true, non_blocking = true, locked = true, transparent = true })
 
--- Replay Controls
-hl.bind("SHIFT + ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli toggle-replay"))
-hl.bind("ALT + F10", hl.dsp.exec_cmd("gsr-ui-cli replay-save"))
-hl.bind("ALT + F11", hl.dsp.exec_cmd("gsr-ui-cli replay-save-1-min"))
-hl.bind("ALT + F12", hl.dsp.exec_cmd("gsr-ui-cli replay-save-10-min"))
+-- Replay Controls (scripts/game-recorder.sh). The overlay is on SUPER + G, in
+-- gameworkspace.lua
+hl.bind("SHIFT + ALT + F10", hl.dsp.exec_cmd("game-recorder replay toggle"))
+hl.bind("ALT + F10", hl.dsp.exec_cmd("game-recorder replay save"))
+hl.bind("ALT + F11", hl.dsp.exec_cmd("game-recorder replay save 60"))
+hl.bind("ALT + F12", hl.dsp.exec_cmd("game-recorder replay save 600"))
 
 -- Recording Controls
-hl.bind("ALT + F9", hl.dsp.exec_cmd("gsr-ui-cli toggle-record"))
-hl.bind("ALT + F7", hl.dsp.exec_cmd("gsr-ui-cli toggle-pause"))
-hl.bind("CTRL + F9", hl.dsp.exec_cmd("gsr-ui-cli toggle-record-region"))
-hl.bind("SHIFT + F9", hl.dsp.exec_cmd("gsr-ui-cli toggle-record-window"))
-
--- Streaming
-hl.bind("ALT + F8", hl.dsp.exec_cmd("gsr-ui-cli toggle-stream"))
+hl.bind("ALT + F9", hl.dsp.exec_cmd("game-recorder record toggle"))
+hl.bind("ALT + F7", hl.dsp.exec_cmd("game-recorder record pause"))
+hl.bind("CTRL + F9", hl.dsp.exec_cmd("game-recorder record toggle region"))
+hl.bind("SHIFT + F9", hl.dsp.exec_cmd("game-recorder record toggle window"))
 
 -- -----------------------------------------------------------------------------
 -- 2. Directional Matrix (Focus, Move, Resize)

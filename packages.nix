@@ -89,7 +89,6 @@ in
     wineWow64Packages.staging
     winetricks
     gamemode
-    unstable.gpu-screen-recorder-ui
     protonup-qt
     xivlauncher
     prismlauncher

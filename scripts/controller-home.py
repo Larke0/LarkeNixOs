@@ -11,8 +11,12 @@
 #   Home + Menu (Start)   presses Home for Steam, which opens its menu
 #   Home + others         go to Steam as they are, for its own shortcuts, such as
 #                         Home + X for the on-screen keyboard
+#
+# While the recorder's overlay is open, the controller moves around in it (D-pad, A
+# and B), and the game doesn't get its buttons and sticks.
 import json
 import os
+import queue
 import subprocess
 import threading
 import time
@@ -21,8 +25,25 @@ from evdev import InputDevice, UInput, ecodes, list_devices
 
 BTN_MODE = ecodes.BTN_MODE
 DPAD = (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y)
+STICKS = (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY)
 MOONLIGHT_CLASS = "com.moonlight_stream.Moonlight"
 STEAM_TAP = 0.1             # how long Home is pressed for Steam
+# There while the recorder's overlay is open (scripts/game-recorder.sh)
+OVERLAY_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"), "game-recorder", "overlay")
+OVERLAY_KEYS = {
+    ecodes.BTN_SOUTH: ecodes.KEY_ENTER,
+    ecodes.BTN_EAST: ecodes.KEY_ESC,
+    ecodes.BTN_DPAD_UP: ecodes.KEY_UP,
+    ecodes.BTN_DPAD_DOWN: ecodes.KEY_DOWN,
+    ecodes.BTN_DPAD_LEFT: ecodes.KEY_LEFT,
+    ecodes.BTN_DPAD_RIGHT: ecodes.KEY_RIGHT,
+    (ecodes.ABS_HAT0X, -1): ecodes.KEY_LEFT,
+    (ecodes.ABS_HAT0X, 1): ecodes.KEY_RIGHT,
+    (ecodes.ABS_HAT0Y, -1): ecodes.KEY_UP,
+    (ecodes.ABS_HAT0Y, 1): ecodes.KEY_DOWN,
+}
+# Held for as long as they are on the controller, to repeat like on a keyboard
+OVERLAY_ARROWS = (ecodes.KEY_UP, ecodes.KEY_DOWN, ecodes.KEY_LEFT, ecodes.KEY_RIGHT)
 HOLD_SECONDS = 0.5          # holding Home this long opens the recorder instead
 KEY_DELAY = 0.03            # seconds between the keys of a shortcut
 RECORDER_HOLD = 0.7         # hold SUPER + G this long, over HOLD_MS in gameworkspace.lua
@@ -89,7 +110,7 @@ def press_with_super(*keys, seconds=KEY_DELAY):
 
 def open_recorder():
     if not press_with_super(ecodes.KEY_G, seconds=RECORDER_HOLD):
-        subprocess.Popen(["gsr-ui-cli", "toggle-show"])
+        subprocess.Popen(["caelestia", "shell", "ipc", "gameRecorder", "toggle"], stdout=subprocess.DEVNULL)
 
 
 def toggle_big_picture():
@@ -99,6 +120,34 @@ def toggle_big_picture():
 
 def close_game():
     press_with_super(ecodes.KEY_LEFTALT, ecodes.KEY_H)
+
+
+def overlay_open():
+    return os.path.exists(OVERLAY_FILE)
+
+
+overlay_keys = queue.Queue()  # (key, 1 for down or 0 for up)
+
+
+def overlay_key_loop():
+    # In its own thread, because opening the overlay can still hold the lock
+    while True:
+        key, value = overlay_keys.get()
+        with keyboard_lock:
+            try:
+                keyboard.write(ecodes.EV_KEY, key, value)
+                keyboard.syn()
+            except OSError:
+                pass
+
+
+if keyboard is not None:
+    threading.Thread(target=overlay_key_loop, daemon=True).start()
+
+
+def press_in_overlay(key, *values):
+    for value in values or (1, 0):
+        overlay_keys.put((key, value))
 
 
 def in_moonlight():
@@ -112,19 +161,33 @@ def in_moonlight():
 class Home:
     """The Home button of one controller, with the copy it forwards to."""
 
-    def __init__(self, ui):
+    def __init__(self, ui, axes):
         self.ui = ui
+        self.axes = axes      # code to AbsInfo
         self.timer = None     # running while Home is held, until it opens the recorder
         self.waiting = False  # Home is down, and nothing was pressed with it yet
         self.sent = False     # Steam was told Home is down
         self.swallowed = set()  # buttons whose release Steam shouldn't see either
+        self.arrows = {}      # button or axis to the arrow key it holds down in the overlay
 
     def send(self, value):
         self.ui.write(ecodes.EV_KEY, BTN_MODE, value)
         self.ui.syn()
 
+    def release_arrow(self, code):
+        if code in self.arrows:
+            press_in_overlay(self.arrows.pop(code), 0)
+
+    def release_arrows(self):
+        for code in list(self.arrows):
+            self.release_arrow(code)
+
     def handle(self, ev):
         """Returns whether ev was dealt with, so it isn't forwarded."""
+        # Also after the overlay closed
+        if (ev.type == ecodes.EV_KEY and ev.value == 0) or (ev.type == ecodes.EV_ABS and ev.code in DPAD):
+            self.release_arrow(ev.code)
+
         if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
             if ev.value == 1:
                 self.waiting = True
@@ -135,6 +198,10 @@ class Home:
                     self.send(0)
                 elif self.waiting and self.timer.is_alive():
                     self.timer.cancel()
+                    if overlay_open():
+                        press_in_overlay(ecodes.KEY_ESC)
+                        self.waiting = False
+                        return True
                     # In its own thread, so the other buttons aren't delayed
                     threading.Thread(target=toggle_big_picture, daemon=True).start()
                 self.waiting = self.sent = False
@@ -144,6 +211,9 @@ class Home:
             self.swallowed.discard(ev.code)
             return True
 
+        if self.in_overlay(ev):
+            return True
+
         pressed = (ev.type == ecodes.EV_KEY and ev.value == 1) or (
             ev.type == ecodes.EV_ABS and ev.code in DPAD and ev.value != 0)
         if pressed and self.waiting and self.timer.is_alive():
@@ -151,6 +221,30 @@ class Home:
             self.waiting = False
             return self.combine(ev)
         return False
+
+    def in_overlay(self, ev):
+        """Uses ev for the recorder's overlay, if it's open."""
+        if ev.type not in (ecodes.EV_KEY, ecodes.EV_ABS) or self.waiting or not overlay_open():
+            return False
+        if ev.type == ecodes.EV_KEY:
+            if ev.value == 0:
+                return False  # Pressed before it opened, so the game has to know
+            self.swallowed.add(ev.code)
+            key = OVERLAY_KEYS.get(ev.code) if ev.value == 1 else None
+        else:
+            key = OVERLAY_KEYS.get((ev.code, ev.value))
+            # The game sees sticks and triggers at rest
+            info = self.axes.get(ev.code)
+            if info is not None:
+                rest = (info.min + info.max + 1) // 2 if info.min < 0 or ev.code in STICKS else info.min
+                self.ui.write(ecodes.EV_ABS, ev.code, rest)
+                self.ui.syn()
+        if key in OVERLAY_ARROWS:
+            self.arrows[ev.code] = key
+            press_in_overlay(key, 1)
+        elif key is not None:
+            press_in_overlay(key)
+        return True
 
     def combine(self, ev):
         if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_SELECT:
@@ -215,6 +309,7 @@ def watch(path):
 
     grabbed = False
     ui = None
+    home = None
     try:
         dev.grab()  # fails if another program already holds the device
         grabbed = True
@@ -230,7 +325,7 @@ def watch(path):
             notify("Controller connected", dev.name)
 
         activity = Activity(dev)
-        home = Home(ui)
+        home = Home(ui, activity.axes)
         for ev in dev.read_loop():
             activity.handle(ev)
             if not home.handle(ev):
@@ -238,6 +333,8 @@ def watch(path):
     except OSError:
         pass  # unplugged
     finally:
+        if home is not None:
+            home.release_arrows()
         if ui is not None:
             with lock:
                 ours.discard(ui.device.path)
