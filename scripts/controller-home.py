@@ -154,6 +154,8 @@ class Home:
         self.ui = ui
         self.axes = axes      # code to AbsInfo
         self.timer = None     # running while Home is held, until it opens the recorder
+        self.timer_lock = threading.Lock()
+        self.undecided = False  # whether this is a tap or a hold: the first to clear it decides
         self.waiting = False  # Home is down, and nothing was pressed with it yet
         self.sent = False     # Steam was told Home is down
         self.swallowed = set()  # buttons whose release Steam shouldn't see either
@@ -168,6 +170,21 @@ class Home:
     def send(self, value):
         self.ui.write(ecodes.EV_KEY, BTN_MODE, value)
         self.ui.syn()
+
+    def decide(self):
+        with self.timer_lock:
+            undecided, self.undecided = self.undecided, False
+            return undecided
+
+    def held(self):
+        if self.decide():
+            open_recorder()
+
+    def stop_timer(self):
+        """Returns whether it was in time. The timer's thread still runs while the
+        recorder opens, so is_alive() doesn't tell."""
+        self.timer.cancel()
+        return self.decide()
 
     def release_arrow(self, code):
         if code in self.arrows:
@@ -246,13 +263,13 @@ class Home:
         if ev.type == ecodes.EV_KEY and ev.code == BTN_MODE:
             if ev.value == 1:
                 self.waiting = True
-                self.timer = threading.Timer(HOLD_SECONDS, open_recorder)
+                self.timer = threading.Timer(HOLD_SECONDS, self.held)
+                self.undecided = True
                 self.timer.start()
             elif ev.value == 0:
                 if self.sent:
                     self.send(0)
-                elif self.waiting and self.timer.is_alive():
-                    self.timer.cancel()
+                elif self.waiting and self.stop_timer():
                     if overlay_open():
                         press_in_overlay(ecodes.KEY_ESC)
                         self.waiting = False
@@ -271,8 +288,7 @@ class Home:
 
         pressed = (ev.type == ecodes.EV_KEY and ev.value == 1) or (
             ev.type == ecodes.EV_ABS and ev.code in DPAD and ev.value != 0)
-        if pressed and self.waiting and self.timer.is_alive():
-            self.timer.cancel()
+        if pressed and self.waiting and self.stop_timer():
             self.waiting = False
             return self.combine()
         return False
