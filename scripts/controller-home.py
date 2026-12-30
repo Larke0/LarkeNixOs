@@ -9,10 +9,12 @@
 # Home together with another button goes to Steam as it is, for its own shortcuts,
 # such as Home + X for the on-screen keyboard.
 #
-# While the recorder's overlay is open, the controller moves around in it (D-pad, A
-# and B), and the game doesn't get its buttons and sticks.
+# While the recorder's overlay is open, the controller moves around in it (D-pad or
+# sticks, A and B), and the game doesn't get its buttons and sticks. On a slider, how
+# far a stick is leaned left or right sets how fast it moves.
 import os
 import queue
+import socket
 import subprocess
 import threading
 import time
@@ -22,8 +24,13 @@ from evdev import InputDevice, UInput, ecodes, list_devices
 BTN_MODE = ecodes.BTN_MODE
 DPAD = (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y)
 STICKS = (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY)
+STICK_PRESS = 0.6           # how far a stick has to go to count as an arrow key in the overlay
+STICK_DEAD = 0.15           # leaned less than this is not at all, for sliders
+STICK_RELEASE = 0.4         # and how far back to let go of it
 # There while the recorder's overlay is open (scripts/game-recorder.sh)
 OVERLAY_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"), "game-recorder", "overlay")
+# Where the overlay gets how far a stick is leaned (services/GameRecorder.qml in Caelestia)
+STICK_SOCKET = os.path.join(os.path.dirname(OVERLAY_FILE), "stick.sock")
 OVERLAY_KEYS = {
     ecodes.BTN_SOUTH: ecodes.KEY_ENTER,
     ecodes.BTN_EAST: ecodes.KEY_ESC,
@@ -150,7 +157,13 @@ class Home:
         self.waiting = False  # Home is down, and nothing was pressed with it yet
         self.sent = False     # Steam was told Home is down
         self.swallowed = set()  # buttons whose release Steam shouldn't see either
-        self.arrows = {}      # button or axis to the arrow key it holds down in the overlay
+        self.arrows = {}      # button, axis or stick to the arrow key it holds down in the overlay
+        self.tilt = dict.fromkeys(STICKS, 0.0)  # -1 to 1
+        # Sticks that were let go. One that was already held when the overlay opened
+        # does nothing there until then.
+        self.rested = {"left", "right"}
+        self.lean = 0.0       # the last one sent to the overlay
+        self.socket = None    # to the overlay
 
     def send(self, value):
         self.ui.write(ecodes.EV_KEY, BTN_MODE, value)
@@ -163,9 +176,69 @@ class Home:
     def release_arrows(self):
         for code in list(self.arrows):
             self.release_arrow(code)
+        self.send_lean(0.0)
+
+    def send_lean(self, lean):
+        """Tells the overlay how far a stick is leaned to a side, or disconnects with 0."""
+        if lean == self.lean:
+            return
+        self.lean = lean
+        try:
+            if self.socket is None:
+                self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.socket.settimeout(0.05)  # Never hold up the controller for long
+                self.socket.connect(STICK_SOCKET)
+            self.socket.sendall(f"{lean:.2f}\n".encode())
+        except OSError:
+            self.close_socket()
+        if lean == 0:
+            self.close_socket()
+
+    def close_socket(self):
+        if self.socket is not None:
+            self.socket.close()
+            self.socket = None
+
+    def update_lean(self):
+        lean = 0.0
+        if not self.waiting and overlay_open():
+            for stick, axis in (("left", ecodes.ABS_X), ("right", ecodes.ABS_RX)):
+                if stick in self.rested and abs(self.tilt[axis]) > max(abs(lean), STICK_DEAD):
+                    lean = self.tilt[axis]
+        self.send_lean(round(lean * 20) / 20)  # In steps, to not send every tiny change
+
+    def move_stick(self, ev):
+        """Turns a stick into arrow keys while the overlay is open."""
+        info = self.axes.get(ev.code)
+        if info is None or info.max <= info.min:
+            return
+        self.tilt[ev.code] = (ev.value - info.min) / (info.max - info.min) * 2 - 1
+        stick, x_axis, y_axis = ("left", *STICKS[:2]) if ev.code in STICKS[:2] else ("right", *STICKS[2:])
+        x, y = self.tilt[x_axis], self.tilt[y_axis]
+        far = max(abs(x), abs(y))
+
+        if far < STICK_RELEASE:
+            self.rested.add(stick)
+            self.release_arrow(stick)
+        elif self.waiting or not overlay_open():
+            self.rested.discard(stick)
+            self.release_arrow(stick)
+        elif far > STICK_PRESS and stick in self.rested:
+            if abs(x) > abs(y):
+                key = ecodes.KEY_RIGHT if x > 0 else ecodes.KEY_LEFT
+            else:
+                key = ecodes.KEY_DOWN if y > 0 else ecodes.KEY_UP
+            if self.arrows.get(stick) != key:
+                self.release_arrow(stick)
+                self.arrows[stick] = key
+                press_in_overlay(key, 1)
 
     def handle(self, ev):
         """Returns whether ev was dealt with, so it isn't forwarded."""
+        if ev.type == ecodes.EV_ABS and ev.code in STICKS:
+            self.move_stick(ev)
+            self.update_lean()
+
         # Also after the overlay closed
         if (ev.type == ecodes.EV_KEY and ev.value == 0) or (ev.type == ecodes.EV_ABS and ev.code in DPAD):
             self.release_arrow(ev.code)

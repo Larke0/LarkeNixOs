@@ -340,6 +340,38 @@ local function go_back(kind)
 end
 
 -- -----------------------------------------------------------------------------
+-- Cursor
+-- -----------------------------------------------------------------------------
+
+-- Focusing a window can put the cursor in the middle of it, which is in the way
+-- with a controller. So the Home button's shortcuts hide it until the mouse moves.
+-- Hyprland moves it in single jumps, and a mouse keeps moving it, so it has to be
+-- somewhere else CURSOR_MOVES times in a row.
+local CURSOR_POLL_MS = 50
+local CURSOR_MOVES = 3
+local cursor_timer -- Set while it's hidden
+
+local function hide_cursor()
+	if cursor_timer then
+		return
+	end
+	hl.config({ cursor = { invisible = true } })
+	local last = hl.get_cursor_pos()
+	local moves = 0
+	cursor_timer = hl.timer(function()
+		local pos = hl.get_cursor_pos()
+		local moved = pos and last and (pos.x ~= last.x or pos.y ~= last.y)
+		moves = moved and moves + 1 or 0
+		last = pos
+		if moves >= CURSOR_MOVES then
+			cursor_timer:set_enabled(false)
+			cursor_timer = nil
+			hl.config({ cursor = { invisible = false } })
+		end
+	end, { timeout = CURSOR_POLL_MS, type = "repeat" })
+end
+
+-- -----------------------------------------------------------------------------
 -- Actions
 -- -----------------------------------------------------------------------------
 
@@ -487,6 +519,7 @@ end
 -- SUPER + H and the controller's home button. Global, because
 -- scripts/controller-home.py calls it through hyprctl.
 function toggle_big_picture()
+	hide_cursor()
 	with_cooldown(switch_big_picture)
 end
 
@@ -986,6 +1019,39 @@ local function held(...)
 	return false
 end
 
+-- The recorder's overlay doesn't take the keyboard's focus, so the game doesn't
+-- pause or mute itself. While it's open, these keys go to it and not to the game.
+local recorder_keys = {}
+for key, name in pairs({
+	Left = "Left",
+	Right = "Right",
+	Up = "Up",
+	Down = "Down",
+	Return = "Select",
+	KP_Enter = "Select",
+	Space = "Select",
+	Escape = "Back",
+}) do
+	local arrow = name == key
+	table.insert(recorder_keys, hl.bind(key, hl.dsp.global("caelestia:recorder" .. name), { repeating = arrow }))
+end
+
+-- Global, because the overlay (services/GameRecorder.qml in Caelestia) calls it
+-- through hyprctl
+function take_recorder_keys(take)
+	for _, bind in ipairs(recorder_keys) do
+		bind:set_enabled(take)
+	end
+end
+take_recorder_keys(false)
+
+-- In case Caelestia stops while it's open
+hl.on("layer.closed", function(layer)
+	if layer and layer.namespace == "caelestia-game-recorder" then
+		take_recorder_keys(false)
+	end
+end)
+
 hl.bind("SUPER + G", function()
 	if hold then
 		return
@@ -1001,6 +1067,7 @@ hl.bind("SUPER + G", function()
 				toggle_games()
 			else
 				-- Only opens on games (services/GameRecorder.qml in Caelestia)
+				hide_cursor()
 				hl.exec_cmd("caelestia shell ipc gameRecorder toggle")
 			end
 		end
