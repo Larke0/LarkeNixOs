@@ -1,6 +1,31 @@
 # Caelestia, the desktop shell. Its themes for other apps are in modules/caelestia-*.nix
 { config, inputs, pkgs, ... }:
 
+let
+  system = pkgs.stdenv.hostPlatform.system;
+
+  # Quickshell, which runs Caelestia, with the same options as Caelestia's flake.
+  # The patch stops the panel from showing Bluetooth as off after hibernating.
+  quickshellBase = inputs.caelestia-shell.inputs.quickshell.packages.${system}.default.override {
+    withX11 = false;
+    withI3 = false;
+  };
+  quickshellUnwrapped = quickshellBase.unwrapped.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../modules/quickshell-bluetooth-state.patch ];
+  });
+  quickshell = quickshellBase.overrideAttrs (old: {
+    installPhase = ''
+      mkdir -p $out
+      cp -r ${quickshellUnwrapped}/* $out
+    '';
+    passthru = old.passthru // {
+      unwrapped = quickshellUnwrapped;
+      withModules = modules: quickshell.overrideAttrs (prev: {
+        buildInputs = prev.buildInputs ++ modules;
+      });
+    };
+  });
+in
 {
   programs.caelestia = {
     enable = true;
@@ -9,7 +34,7 @@
     # notifications and fade when hovered (more over fullscreen windows), show the
     # cover in the "Now playing" one, and remove the unfinished "Updates" page
     # and the power profile buttons
-    package = inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
+    package = (inputs.caelestia-shell.packages.${system}.with-cli.override { inherit quickshell; }).overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ../modules/caelestia-toasts.patch
         ../modules/caelestia-mangohud.patch

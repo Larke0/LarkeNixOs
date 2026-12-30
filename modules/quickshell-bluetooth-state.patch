@@ -1,0 +1,12 @@
+--- a/src/bluetooth/adapter.cpp
++++ b/src/bluetooth/adapter.cpp
+@@ -97,6 +97,9 @@
+ void BluetoothAdapter::addInterface(const QString& interface, const QVariantMap& properties) {
+ 	if (interface == "org.bluez.Adapter1") {
+ 		this->properties.updatePropertySet(properties, false);
++		// The adapter may have changed before we started listening, for example if we
++		// were frozen while it came back from hibernation. Ask for its current state.
++		this->properties.updateAllViaGetAll();
+ 		qCDebug(logAdapter) << "Updated Adapter properties for" << this;
+ 	}
+ }
