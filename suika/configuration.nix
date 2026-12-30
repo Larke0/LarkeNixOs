@@ -1,7 +1,7 @@
 { config, lib, pkgs, pkgs-unstable, inputs, ... }:
 
 {
-  imports = [ ./audio-names.nix ./cpu-power-limit.nix ./unplug-dim.nix ];
+  imports = [ ./audio-names.nix ./bluetooth-autoconnect.nix ./cpu-power-limit.nix ./unplug-dim.nix ];
 
   networking.hostName = "suika";
 
