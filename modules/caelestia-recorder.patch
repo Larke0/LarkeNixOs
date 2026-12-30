@@ -95,10 +95,10 @@ index b79bbfb..fcb3b49 100644
      }
 diff --git a/modules/recorder/Content.qml b/modules/recorder/Content.qml
 new file mode 100644
-index 0000000..8825a63
+index 0000000..235ce08
 --- /dev/null
 +++ b/modules/recorder/Content.qml
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,1041 @@
 +pragma ComponentBehavior: Bound
 +
 +// A toolbar like the screenshot tool's (modules/overlays/CaptureSurface.qml), with
@@ -127,13 +127,14 @@ index 0000000..8825a63
 +    required property real contentOpacity
 +    property bool open // Set a moment after this loads, for it to slide in
 +
-+    readonly property list<string> buttons: ["replay", "save", "record", "pause", "mic", "controls", "settings"]
++    readonly property list<string> buttons: ["replay", "save", "record", "pause", "mic", "controls", "settings", "close"]
 +    property string current: GameRecorder.replaying ? "save" : "record"
-+    property string card // The open menu: "", "save", "controls" or "settings"
++    property string card // The open menu: "", "save", "controls", "settings" or "close"
 +    property string lastCard: "save" // Still there while it closes
 +    property int cardIndex
 +    property bool devicesOpen // The list of sound devices, under the controls
 +    property int deviceIndex
++    property int closingIn // Seconds until the game is closed, or 0
 +
 +    // Changed settings, until they are saved a moment later. Each change starts
 +    // replay again, so this waits for the last one.
@@ -194,7 +195,7 @@ index 0000000..8825a63
 +    readonly property var soundDevices: Audio.sinks.filter(n => n === Audio.sink || hasOtherScreen || !/HDMI|DisplayPort/.test(n.description))
 +
 +    // How many things there are in the open menu
-+    readonly property int cardCount: card === "save" ? clips.length : card === "controls" ? 3 : rows.length + 1
++    readonly property int cardCount: card === "save" ? clips.length : card === "controls" ? 3 : card === "close" ? 2 : rows.length + 1
 +
 +    function changeControl(index: int, step: int): void {
 +        if (index === 0) {
@@ -224,6 +225,14 @@ index 0000000..8825a63
 +    function deviceName(node: var): string {
 +        const name = node?.nickname || node?.description || node?.name || "No device";
 +        return name.length > 28 ? `${name.slice(0, 27)}…` : name;
++    }
++
++    // Leaving the menu or the overlay stops it
++    function startClosing(): void {
++        if (closingIn > 0)
++            return;
++        closingIn = 5;
++        cardIndex = 0; // On Cancel, also for a double press
 +    }
 +
 +    function openVideos(): void {
@@ -274,7 +283,11 @@ index 0000000..8825a63
 +            return ["Volume", "Sound device", "Brightness"][cardIndex];
 +        if (card === "settings")
 +            return rows[cardIndex]?.label ?? "Open videos";
++        if (card === "close")
++            return closingIn > 0 ? "Closing game" : "Close the game?";
 +        switch (button) {
++        case "close":
++            return "Close game";
 +        case "replay":
 +            return GameRecorder.replaying ? `Replay ${GameRecorder.formatTime(GameRecorder.replayFilled)}` : "Replay is off";
 +        case "save":
@@ -321,7 +334,7 @@ index 0000000..8825a63
 +        if (isDisabled(button))
 +            return;
 +        current = button;
-+        if (button === "save" || button === "controls" || button === "settings") {
++        if (button === "save" || button === "controls" || button === "settings" || button === "close") {
 +            openCard(button);
 +            return;
 +        }
@@ -342,6 +355,7 @@ index 0000000..8825a63
 +    readonly property real barY: open ? 0 : -barBg.height - 10
 +
 +    onCardChanged: {
++        closingIn = 0;
 +        devicesOpen = false;
 +        if (card)
 +            lastCard = card;
@@ -382,6 +396,10 @@ index 0000000..8825a63
 +                chooseDevice(deviceIndex);
 +            else if (card === "save")
 +                saveClip(clips[cardIndex]);
++            else if (card === "close" && cardIndex === 1)
++                startClosing();
++            else if (card === "close")
++                openCard("");
 +            else if (card === "settings" && cardIndex === rows.length)
 +                openVideos();
 +            else if (card === "settings")
@@ -405,6 +423,20 @@ index 0000000..8825a63
 +    }
 +
 +    Timer {
++        running: root.closingIn > 0
++        interval: 1000
++        repeat: true
++        onTriggered: {
++            root.closingIn--;
++            if (root.closingIn > 0)
++                return;
++            // Forces it. In dots/hypr/hyprland/gameworkspace.lua
++            Quickshell.execDetached(["hyprctl", "eval", "close_games(true)"]);
++            GameRecorder.open = false;
++        }
++    }
++
++    Timer {
 +        id: saveTimer
 +
 +        interval: 900
@@ -414,6 +446,7 @@ index 0000000..8825a63
 +    Connections {
 +        function onOpenChanged(): void {
 +            if (!GameRecorder.open) {
++                root.closingIn = 0;
 +                root.saveSettings();
 +                return;
 +            }
@@ -519,16 +552,16 @@ index 0000000..8825a63
 +            }
 +        }
 +
-+        // A tab that curves down from the middle of the settings
++        // A tab that curves down from the middle of the menu
 +        BlobRect {
 +            id: noteBg
 +
-+            readonly property bool isOpen: root.open && root.card === "settings"
++            readonly property bool isOpen: root.open && (root.card === "settings" || root.card === "close")
 +            readonly property real overlap: radius // Its upper corners stay inside the menu
 +
 +            group: blobs
 +            anchors.horizontalCenter: parent.horizontalCenter
-+            y: (isOpen ? root.barY + barBg.height + settingsMenu.implicitHeight : root.barY + barBg.height / 2 - note.height) - overlap
++            y: (isOpen ? root.barY + barBg.height + menu.contentHeight : root.barY + barBg.height / 2 - note.height) - overlap
 +            radius: Tokens.rounding.large
 +            implicitWidth: note.implicitWidth + Tokens.padding.extraLarge * 2
 +            implicitHeight: note.height + overlap
@@ -676,6 +709,19 @@ index 0000000..8825a63
 +                    checked: root.card === "settings"
 +                }
 +            }
++
++            Separator {}
++
++            ButtonRow {
++                BarButton {
++                    button: "close"
++                    icon: "videogame_asset_off"
++                    isToggle: true
++                    checked: root.card === "close"
++                    activeColour: Colours.palette.error
++                    activeOnColour: Colours.palette.onError
++                }
++            }
 +        }
 +    }
 +
@@ -683,7 +729,7 @@ index 0000000..8825a63
 +    MouseArea {
 +        id: menu
 +
-+        readonly property Item content: root.lastCard === "settings" ? settingsMenu : root.lastCard === "controls" ? controlsMenu : saveMenu
++        readonly property Item content: root.lastCard === "settings" ? settingsMenu : root.lastCard === "close" ? closeMenu : root.lastCard === "controls" ? controlsMenu : saveMenu
 +        readonly property real contentWidth: content.implicitWidth
 +        readonly property real contentHeight: content.implicitHeight
 +        readonly property real pivotY: menuBg.y - y + menuBg.height / 2
@@ -766,8 +812,19 @@ index 0000000..8825a63
 +
 +                    index: 1
 +                    icon: root.devicesOpen ? "expand_less" : "expand_more"
-+                    text: root.deviceName(Audio.sink)
++                    // Always the same size, for nothing to move when it changes
++                    implicitWidth: 200
++                    text: shortName.elidedText
 +                    onClicked: root.toggleDevices()
++
++                    TextMetrics {
++                        id: shortName
++
++                        text: root.deviceName(Audio.sink)
++                        font: deviceButton.font
++                        elide: Text.ElideRight
++                        elideWidth: deviceButton.implicitWidth - deviceButton.horizontalPadding * 2 - deviceButton.iconLabel.implicitWidth - deviceButton.spacing
++                    }
 +                }
 +
 +                SliderControl {
@@ -775,6 +832,40 @@ index 0000000..8825a63
 +                    icon: "brightness_6"
 +                    value: root.monitor?.brightness || 0
 +                    onMoved: v => root.monitor?.setBrightness(v)
++                }
++            }
++        }
++
++        // Asks first, and starts on the safe one
++        Menu {
++            id: closeMenu
++
++            name: "close"
++            implicitWidth: closeRow.implicitWidth + Tokens.padding.small * 2
++            implicitHeight: closeRow.implicitHeight + Tokens.padding.small * 2
++
++            RowLayout {
++                id: closeRow
++
++                anchors.centerIn: parent
++                spacing: Tokens.spacing.extraSmall
++
++                MenuButton {
++                    index: 0
++                    implicitWidth: 170
++                    icon: root.closingIn > 0 ? "undo" : "stadia_controller"
++                    text: root.closingIn > 0 ? "Cancel" : "Keep playing"
++                    onClicked: root.openCard("")
++                }
++
++                MenuButton {
++                    index: 1
++                    icon: "close"
++                    implicitWidth: 170
++                    text: root.closingIn > 0 ? `Closing in ${root.closingIn}` : "Close game"
++                    inactiveColour: Colours.palette.errorContainer
++                    inactiveOnColour: Colours.palette.onErrorContainer
++                    onClicked: root.startClosing()
 +                }
 +            }
 +        }
@@ -879,7 +970,7 @@ index 0000000..8825a63
 +        }
 +    }
 +
-+    // How much replay takes with these settings
++    // How much replay takes with these settings, or what closing the game does
 +    StyledText {
 +        id: note
 +
@@ -887,14 +978,15 @@ index 0000000..8825a63
 +        readonly property string size: megabytes < 1000 ? `${megabytes} MB` : `${(megabytes / 1000).toFixed(1)} GB`
 +        readonly property bool onDisk: root.setting("replayStorage") === "disk"
 +        readonly property bool wearsSsd: onDisk && (GameRecorder.settings.replayDiskIsSsd ?? true)
-+        readonly property bool isWarning: wearsSsd || (!onDisk && megabytes > 1500)
++        readonly property bool isClosing: root.lastCard === "close"
++        readonly property bool isWarning: isClosing || wearsSsd || (!onDisk && megabytes > 1500)
 +
 +        anchors.horizontalCenter: parent.horizontalCenter
 +        y: noteBg.y + noteBg.overlap
 +        // As much space below it as there is above it, up to the settings
 +        height: implicitHeight + Tokens.padding.small
 +        verticalAlignment: Text.AlignTop
-+        text: wearsSsd ? "Replay always writes to the SSD" : `Replay uses ${size} of ${onDisk ? "disk" : "RAM"}`
++        text: isClosing ? "Unsaved progress will be lost" : wearsSsd ? "Replay always writes to the SSD" : `Replay uses ${size} of ${onDisk ? "disk" : "RAM"}`
 +        color: isWarning ? Colours.palette.error : Qt.alpha(Colours.palette.onSecondaryContainer, 0.7)
 +        font: Tokens.font.label.small
 +        opacity: noteBg.isOpen ? root.contentOpacity : 0

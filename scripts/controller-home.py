@@ -6,15 +6,11 @@
 # activity, like the keyboard and mouse. Also notifies about connecting,
 # disconnecting and low battery.
 #
-# Home together with another button:
-#   Home + View (Select)  closes the game, after asking (SUPER + ALT + H)
-#   Home + Menu (Start)   presses Home for Steam, which opens its menu
-#   Home + others         go to Steam as they are, for its own shortcuts, such as
-#                         Home + X for the on-screen keyboard
+# Home together with another button goes to Steam as it is, for its own shortcuts,
+# such as Home + X for the on-screen keyboard.
 #
 # While the recorder's overlay is open, the controller moves around in it (D-pad, A
 # and B), and the game doesn't get its buttons and sticks.
-import json
 import os
 import queue
 import subprocess
@@ -26,8 +22,6 @@ from evdev import InputDevice, UInput, ecodes, list_devices
 BTN_MODE = ecodes.BTN_MODE
 DPAD = (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y)
 STICKS = (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY)
-MOONLIGHT_CLASS = "com.moonlight_stream.Moonlight"
-STEAM_TAP = 0.1             # how long Home is pressed for Steam
 # There while the recorder's overlay is open (scripts/game-recorder.sh)
 OVERLAY_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"), "game-recorder", "overlay")
 OVERLAY_KEYS = {
@@ -118,10 +112,6 @@ def toggle_big_picture():
         subprocess.Popen(["hyprctl", "eval", "toggle_big_picture()"], stdout=subprocess.DEVNULL)
 
 
-def close_game():
-    press_with_super(ecodes.KEY_LEFTALT, ecodes.KEY_H)
-
-
 def overlay_open():
     return os.path.exists(OVERLAY_FILE)
 
@@ -148,14 +138,6 @@ if keyboard is not None:
 def press_in_overlay(key, *values):
     for value in values or (1, 0):
         overlay_keys.put((key, value))
-
-
-def in_moonlight():
-    try:
-        window = subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, timeout=0.5).stdout
-        return json.loads(window).get("class") == MOONLIGHT_CLASS
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return False
 
 
 class Home:
@@ -219,7 +201,7 @@ class Home:
         if pressed and self.waiting and self.timer.is_alive():
             self.timer.cancel()
             self.waiting = False
-            return self.combine(ev)
+            return self.combine()
         return False
 
     def in_overlay(self, ev):
@@ -246,18 +228,7 @@ class Home:
             press_in_overlay(key)
         return True
 
-    def combine(self, ev):
-        if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_SELECT:
-            self.swallowed.add(ev.code)
-            threading.Thread(target=close_game, daemon=True).start()
-            return True
-        # In Moonlight, the other machine's copy of this script does this part
-        if ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_START and not in_moonlight():
-            self.swallowed.add(ev.code)
-            self.send(1)
-            time.sleep(STEAM_TAP)
-            self.send(0)
-            return True
+    def combine(self):
         self.send(1)
         self.sent = True
         time.sleep(KEY_DELAY)
