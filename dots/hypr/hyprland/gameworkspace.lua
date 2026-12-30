@@ -581,6 +581,27 @@ end)
 hl.on("monitor.focused", update_focus_lock)
 update_focus_lock()
 
+-- Tells the Steam plugin in modules/steam-background-input whether Steam has the
+-- focus, for Big Picture to ignore the controller while it doesn't
+local STEAM_FOCUSED_FILE = (os.getenv("XDG_RUNTIME_DIR") or "/run/user/1000") .. "/steam-focused"
+local steam_focused
+
+local function update_steam_focused(win)
+	local focused = win ~= nil and win.initial_class == STEAM_CLASS
+	if focused == steam_focused then
+		return
+	end
+	local file = io.open(STEAM_FOCUSED_FILE, "w")
+	if file then
+		file:write(focused and "yes" or "no", "\n")
+		file:close()
+		steam_focused = focused
+	end
+end
+
+hl.on("window.active", update_steam_focused)
+update_steam_focused(hl.get_active_window()) -- After the config reloads too
+
 -- Whether win is on the games or bigpicture you're on
 local function on_shown_games(win)
 	return win and win.workspace and win.workspace.name == current_name()

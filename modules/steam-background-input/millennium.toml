@@ -1,0 +1,13 @@
+[plugin]
+id = "larke.background-input"
+name = "No Background Input"
+version = "1.0.0"
+author = "Larke"
+description = "Big Picture ignores the controller while another window has the focus."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
