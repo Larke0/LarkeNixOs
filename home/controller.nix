@@ -4,7 +4,7 @@
 {
   systemd.user.services.controller-home = {
     Unit = {
-      Description = "Controller home button opens games or Heroic";
+      Description = "Controller home button opens games or Steam Big Picture";
       PartOf = [ "graphical-session.target" ];
       After = [ "graphical-session.target" ];
     };

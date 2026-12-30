@@ -81,7 +81,7 @@ hl.animation({ leaf = "fadeDpms", enabled = true, speed = 4, bezier = "smoothIn"
 
 -- Workspaces (Using the specific 'spring' key)
 -- gameworkspace.lua sets workspacesIn and workspacesOut from this, or other
--- animations for switching to and from the games and heroic workspaces
+-- animations for switching to and from the games and bigpicture workspaces
 local WORKSPACES = { leaf = "workspaces", enabled = true, speed = 10, spring = "spring_workspace", style = "slidevert" }
 hl.animation(WORKSPACES)
 hl.animation({

@@ -1,24 +1,27 @@
 -- /etc/nixos/dots/hypr/hyprland/gameworkspace.lua
--- Games get their own workspace, "games", and Heroic gets "heroic". Both live on
--- the main monitor. The games to put there are saved per machine in
--- ~/.local/state/hypr/games.tsv, one "class<TAB>title" per line, and
--- SUPER + ALT + G edits that list.
+-- Games get their own workspace, "games", and Steam Big Picture gets
+-- "bigpicture". Both live on the main monitor. The games to put there are saved
+-- per machine in ~/.local/state/hypr/games.tsv, one "class<TAB>title" per line,
+-- and SUPER + ALT + G edits that list.
 
 local workspaces = require("hyprland/workspaces")
 local looks = require("hyprland/looks")
 
 local STATE_DIR = os.getenv("HOME") .. "/.local/state/hypr"
 local STATE_FILE = STATE_DIR .. "/games.tsv"
-local GAMES, HEROIC = "games", "heroic"
-local HEROIC_CLASS = "com.heroicgameslauncher.hgl"
--- The variable makes MangoHud load in its games
-local HEROIC_LAUNCH = "MANGOHUD=1 heroic"
+local GAMES, BIG_PICTURE = "games", "bigpicture"
+-- Steam's normal windows have the same class, so only the title tells them apart
+local STEAM_CLASS = "steam"
+local BIG_PICTURE_TITLE = "Steam Big Picture Mode"
+-- Also starts Steam if it isn't open
+local BIG_PICTURE_LAUNCH = "steam steam://open/bigpicture"
+local LAUNCH_TIMEOUT_MS = 60000 -- Steam can take a while to start
 local HOLD_MS = 500
--- Switching to and from games and heroic, however you do it, uses this
+-- Switching to and from games and bigpicture, however you do it, uses this
 -- instead of the usual workspace animation
 local GAMES_STYLE = "fade"
 
-for _, name in ipairs({ GAMES, HEROIC }) do
+for _, name in ipairs({ GAMES, BIG_PICTURE }) do
 	-- monitor1 comes from custom/hyprland.lua, on machines with more than one.
 	-- Switching to a workspace uses its rule's animation for both halves of the
 	-- switch. Hyprland reads it only when the workspace is created, so a change to
@@ -137,7 +140,7 @@ end
 -- -----------------------------------------------------------------------------
 
 -- The last workspaces used on the main monitor: "normal" is never games or
--- heroic, "any" is only never games
+-- bigpicture, "any" is only never games
 local last = {}
 
 local function remember(ws)
@@ -149,7 +152,7 @@ local function remember(ws)
 		return
 	end
 	last.any = ws.name
-	if ws.name ~= HEROIC then
+	if ws.name ~= BIG_PICTURE then
 		last.normal = ws.name
 	end
 end
@@ -162,18 +165,18 @@ remember(hl.get_active_workspace())
 -- -----------------------------------------------------------------------------
 
 -- Hyprland has separate settings for the workspace coming in (workspacesIn) and
--- the one going out (workspacesOut). Going to games or heroic, the workspace you
+-- the one going out (workspacesOut). Going to games or bigpicture, the workspace you
 -- leave stays as it is while games comes in over it. Leaving them, the workspace
 -- you go to is there at once while games goes out over it.
 --
 -- Hyprland reads the style when a switch starts, but the curve on every frame.
 -- So the switches this file and workspaces.lua make set their curves just
--- before, and the curves for leaving are set while games or heroic is shown, for
+-- before, and the curves for leaving are set while games or bigpicture is shown, for
 -- other ways out. After a switch, the next ones wait SETTLE_MS, so the curves
 -- don't change while it plays.
 --
--- Games are drawn over Heroic. So from heroic to games, games comes in over it.
--- From games to heroic, both fade with the same curve. Both fill the screen, so
+-- Games are drawn over Big Picture. So from bigpicture to games, games comes in over it.
+-- From games to bigpicture, both fade with the same curve. Both fill the screen, so
 -- little of the wallpaper shows through.
 local SWITCH_SPEED = 4 -- In tenths of a second
 local SETTLE_MS = 500
@@ -226,7 +229,7 @@ end
 -- monitor: the one to check, nil for the focused one
 local function on_games(monitor)
 	local ws = hl.get_active_workspace(monitor)
-	return ws ~= nil and (ws.name == GAMES or ws.name == HEROIC)
+	return ws ~= nil and (ws.name == GAMES or ws.name == BIG_PICTURE)
 end
 
 local function settled_mode(monitor)
@@ -262,10 +265,10 @@ prepare_switch = function(to)
 		return
 	end
 	local from = current_name()
-	if to == GAMES or to == HEROIC then
-		set_mode((to == HEROIC and from == GAMES) and "crossfade" or "entering")
+	if to == GAMES or to == BIG_PICTURE then
+		set_mode((to == BIG_PICTURE and from == GAMES) and "crossfade" or "entering")
 	else
-		set_mode((from == GAMES or from == HEROIC) and "leaving" or "normal")
+		set_mode((from == GAMES or from == BIG_PICTURE) and "leaving" or "normal")
 	end
 	settle_later()
 end
@@ -313,7 +316,7 @@ end
 -- previous workspace there, if it's a normal one.
 local function back_workspace(kind)
 	local name = last[kind]
-	if name == HEROIC and #windows_on(HEROIC) == 0 then
+	if name == BIG_PICTURE and #windows_on(BIG_PICTURE) == 0 then
 		name = last.normal
 	end
 	if name then
@@ -321,7 +324,7 @@ local function back_workspace(kind)
 	end
 	local games = hl.get_workspace("name:" .. GAMES)
 	local ws = games and hl.get_last_workspace(games.monitor)
-	if ws and not ws.special and ws.name ~= GAMES and ws.name ~= HEROIC then
+	if ws and not ws.special and ws.name ~= GAMES and ws.name ~= BIG_PICTURE then
 		return ws.name
 	end
 end
@@ -355,7 +358,7 @@ local function switch_games()
 	if name == GAMES and workspaces.close_special() then
 		return
 	end
-	if name == GAMES or name == HEROIC then
+	if name == GAMES or name == BIG_PICTURE then
 		go_back("normal")
 	else
 		show_games()
@@ -399,77 +402,103 @@ local function edit_games()
 	move_to_games(win)
 end
 
-local function show_heroic(win)
-	workspaces.close_special() -- Or Heroic would open behind it
+local function is_big_picture(win)
+	return win.initial_class == STEAM_CLASS and win.initial_title == BIG_PICTURE_TITLE
+end
+
+local function steam_windows()
+	local windows = {}
+	for _, win in ipairs(hl.get_windows({ class = STEAM_CLASS }) or {}) do
+		if win.initial_class == STEAM_CLASS then
+			windows[#windows + 1] = win
+		end
+	end
+	return windows
+end
+
+local function find_big_picture()
+	for _, win in ipairs(steam_windows()) do
+		if is_big_picture(win) then
+			return win
+		end
+	end
+end
+
+local function show_big_picture(win)
+	workspaces.close_special() -- Or Big Picture would open behind it
 	prepare_switch(win.workspace.name)
 	hl.dispatch(hl.dsp.focus({ window = "address:" .. win.address }))
-	if win.workspace.name ~= HEROIC then
-		prepare_switch(HEROIC)
-		move_window(win, "name:" .. HEROIC, true)
+	if win.workspace.name ~= BIG_PICTURE then
+		prepare_switch(BIG_PICTURE)
+		move_window(win, "name:" .. BIG_PICTURE, true)
 	end
 	if win.fullscreen ~= 2 then
-		hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+		local window = "address:" .. win.address
+		hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = window }))
 	end
 end
 
-local heroic_timeout -- Set while waiting for Heroic to open
+local launch_timeout -- Set while waiting for Big Picture to open
+local update_focus_on_activate -- Defined in "Focus" below
 
-local function launch_heroic()
-	if heroic_timeout then
+local function launch_big_picture()
+	if launch_timeout then
 		return
 	end
-	workspaces.notify("Heroic", "Starting Heroic...", "sports_esports")
-	hl.exec_cmd(HEROIC_LAUNCH)
-	heroic_timeout = hl.timer(function()
-		heroic_timeout = nil
-		workspaces.notify("Heroic", "Heroic did not open", "sports_esports")
-	end, { timeout = 15000, type = "oneshot" })
+	workspaces.notify("Steam", "Starting Big Picture...", "sports_esports")
+	launch_timeout = hl.timer(function()
+		launch_timeout = nil
+		update_focus_on_activate()
+		workspaces.notify("Steam", "Big Picture did not open", "sports_esports")
+	end, { timeout = LAUNCH_TIMEOUT_MS, type = "oneshot" })
+	update_focus_on_activate()
+	hl.exec_cmd(BIG_PICTURE_LAUNCH)
 end
 
-local function switch_heroic()
+local function switch_big_picture()
 	local name = current_name()
 	if name == GAMES and workspaces.close_special() then
 		return
 	end
 
-	-- On the other monitor, while the main one shows games or Heroic: go there
+	-- On the other monitor, while the main one shows games or Big Picture: go there
 	local games = hl.get_workspace("name:" .. GAMES)
 	local main = games and games.monitor
 	local shown = main and main.active_workspace and main.active_workspace.name
-	if main and not main.focused and (shown == GAMES or shown == HEROIC) then
+	if main and not main.focused and (shown == GAMES or shown == BIG_PICTURE) then
 		focus_workspace(shown)
 		return
 	end
 
-	if name == HEROIC then
+	if name == BIG_PICTURE then
 		show_games()
 	elseif name ~= GAMES and #windows_on(GAMES) > 0 then
 		show_games()
 	else
-		local heroic = hl.get_windows({ class = HEROIC_CLASS })[1]
-		if heroic then
-			show_heroic(heroic)
+		local big_picture = find_big_picture()
+		if big_picture then
+			show_big_picture(big_picture)
 		else
-			launch_heroic()
+			launch_big_picture()
 		end
 	end
 end
 
 -- SUPER + H and the controller's home button. Global, because
 -- scripts/controller-home.py calls it through hyprctl.
-function toggle_heroic()
-	with_cooldown(switch_heroic)
+function toggle_big_picture()
+	with_cooldown(switch_big_picture)
 end
 
 -- -----------------------------------------------------------------------------
 -- Focus
 -- -----------------------------------------------------------------------------
 
--- While you're on games or heroic (the focused monitor shows it):
+-- While you're on games or bigpicture (the focused monitor shows it):
 --   - Apps that ask for focus, such as a password prompt, don't get it or pull
 --     the cursor. Hyprland only marks them urgent.
 --   - New windows open without focus, also on the other monitor.
--- Windows on games or heroic, such as the game, still get it. So does the screen
+-- Windows on games or bigpicture, such as the game, still get it. So does the screen
 -- share picker.
 local FOCUS_ON_ACTIVATE = hl.get_config("misc.focus_on_activate") == true
 local no_initial_focus = hl.window_rule({
@@ -479,6 +508,12 @@ local no_initial_focus = hl.window_rule({
 })
 local focus_locked = false
 
+-- Also off while Big Picture opens: Steam first asks for focus for its normal
+-- window, which would switch to that window's workspace
+update_focus_on_activate = function()
+	hl.config({ misc = { focus_on_activate = FOCUS_ON_ACTIVATE and not focus_locked and not launch_timeout } })
+end
+
 -- monitor: the one to check, nil for the focused one
 local function update_focus_lock(monitor)
 	local locked = on_games(monitor)
@@ -486,7 +521,7 @@ local function update_focus_lock(monitor)
 		return
 	end
 	focus_locked = locked
-	hl.config({ misc = { focus_on_activate = FOCUS_ON_ACTIVATE and not locked } })
+	update_focus_on_activate()
 	no_initial_focus:set_enabled(locked)
 end
 
@@ -498,7 +533,7 @@ end)
 hl.on("monitor.focused", update_focus_lock)
 update_focus_lock()
 
--- Whether win is on the games or heroic you're on
+-- Whether win is on the games or bigpicture you're on
 local function on_shown_games(win)
 	return win and win.workspace and win.workspace.name == current_name()
 end
@@ -513,8 +548,9 @@ end)
 -- Events
 -- -----------------------------------------------------------------------------
 
--- New windows that open on games or heroic. Only games belong there, so:
---   - Windows Heroic starts (launchers, loading screens, games) go to games.
+-- New windows that open on games or bigpicture. Only games belong there, so:
+--   - Windows Steam starts (launchers, loading screens, games) go to games.
+--   - Steam's normal windows go back to where they were, see below.
 --   - Windows started by a window already on that workspace, such as a game's
 --     own popups, stay.
 --   - Others go to the workspace SUPER + G goes back to.
@@ -563,7 +599,7 @@ local fullscreen_before = { owner = nil, modes = {} }
 hl.on("window.open_early", function(win)
 	fullscreen_before = { owner = win and win.address, modes = {} }
 	local ws = win and win.workspace and win.workspace.name
-	if ws ~= GAMES and ws ~= HEROIC then
+	if ws ~= GAMES and ws ~= BIG_PICTURE then
 		return
 	end
 	for _, w in ipairs(windows_on(ws)) do
@@ -575,7 +611,7 @@ end)
 
 local setting_timer
 
--- Moves a new window off games or heroic, from window.open. First it puts the
+-- Moves a new window off games or bigpicture, from window.open. First it puts the
 -- fullscreen back, and has Hyprland open the window behind it, without focus:
 -- right after window.open, Hyprland reads on_focus_under_fullscreen. Then it
 -- moves the window, once it has opened, so focus never goes to it, which would
@@ -613,28 +649,96 @@ local function move_off(win, workspace, follow)
 	end, { timeout = 1, type = "oneshot" })
 end
 
+-- Steam closes its normal windows when Big Picture opens, and opens them again
+-- on the current workspace when it closes. steam_home is the workspace they were
+-- on, to put them back there. It's kept until STEAM_RETURN_MS after Big Picture
+-- closes, because they open one after the other.
+local STEAM_RETURN_MS = 5000
+local steam_home, steam_home_timer
+
+local function keep_steam_home()
+	if steam_home_timer then
+		steam_home_timer:set_enabled(false)
+		steam_home_timer = nil
+	end
+end
+
+-- From window.open for Big Picture, while the normal windows are still there
+local function remember_steam_home()
+	keep_steam_home()
+	steam_home = nil
+	for _, win in ipairs(steam_windows()) do
+		local name = not is_big_picture(win) and win.workspace and win.workspace.name
+		if name and name ~= GAMES and name ~= BIG_PICTURE then
+			steam_home = name
+			-- The main window decides, over others such as the friends list
+			if win.initial_title == "Steam" then
+				return
+			end
+		end
+	end
+end
+
+local function forget_steam_home_later()
+	if steam_home and not steam_home_timer and not find_big_picture() then
+		steam_home_timer = hl.timer(function()
+			steam_home_timer = nil
+			steam_home = nil
+		end, { timeout = STEAM_RETURN_MS, type = "oneshot" })
+	end
+end
+
+-- The processes Steam's games start from. Its windows belong to steamwebhelper,
+-- which Steam starts, and so are the games
+local function steam_pids(except)
+	local pids = pids_of(steam_windows(), except)
+	local parents = {}
+	for pid in pairs(pids) do
+		parents[#parents + 1] = parent_pid(pid)
+	end
+	for _, pid in ipairs(parents) do
+		if pid > 1 then
+			pids[pid] = true
+		end
+	end
+	return pids
+end
+
 -- Returns whether it moves the window
 local function sort_new_window(win)
 	local ws = win.workspace and win.workspace.name
-	if (ws ~= GAMES and ws ~= HEROIC) or win.initial_class == HEROIC_CLASS then
+	if is_big_picture(win) then
 		return false
 	end
 
-	if started_by(win.pid, pids_of(hl.get_windows({ class = HEROIC_CLASS }), win)) then
-		if ws == HEROIC then
-			move_off(win, "name:" .. GAMES, current_name() == HEROIC)
-			return true
+	local steam = win.initial_class == STEAM_CLASS
+	local home = steam and steam_home
+	if home == ws or (not home and ws ~= GAMES and ws ~= BIG_PICTURE) then
+		return false
+	end
+
+	if not steam then
+		if started_by(win.pid, steam_pids(win)) then
+			if ws == BIG_PICTURE then
+				move_off(win, "name:" .. GAMES, current_name() == BIG_PICTURE)
+				return true
+			end
+			return false
 		end
-		return false
-	end
 
-	if started_by(win.pid, pids_of(windows_on(ws), win)) then
-		return false
+		if started_by(win.pid, pids_of(windows_on(ws), win)) then
+			return false
+		end
 	end
 
 	-- Where SUPER + G goes back to
-	local name = back_workspace("normal")
-	local back = name and (tonumber(name) or "name:" .. name) or workspaces.first_empty()
+	local name = home or back_workspace("normal")
+	local back
+	if name and name:match("^special") then
+		back = name
+	else
+		back = name and (tonumber(name) or "name:" .. name) or workspaces.first_empty()
+	end
 	if back then
 		move_off(win, back, false)
 		return true
@@ -647,13 +751,17 @@ hl.on("window.open", function(win)
 		return
 	end
 	local moved = true
-	if heroic_timeout and win.initial_class == HEROIC_CLASS then
-		heroic_timeout:set_enabled(false)
-		heroic_timeout = nil
-		show_heroic(win)
+	if is_big_picture(win) then
+		remember_steam_home()
+	end
+	if launch_timeout and is_big_picture(win) then
+		launch_timeout:set_enabled(false)
+		launch_timeout = nil
+		show_big_picture(win)
+		update_focus_on_activate()
 	elseif is_saved(win) then
 		local ws = win.workspace and win.workspace.name
-		if #windows_on(GAMES) == 0 or ws == HEROIC then
+		if #windows_on(GAMES) == 0 or ws == BIG_PICTURE then
 			move_to_games(win)
 		elseif ws == GAMES then
 			fullscreen(win, "set") -- opened there, such as after its launcher
@@ -663,7 +771,7 @@ hl.on("window.open", function(win)
 		moved = sort_new_window(win)
 	end
 
-	-- Windows that stay on the games or heroic you're on still get focus, once
+	-- Windows that stay on the games or bigpicture you're on still get focus, once
 	-- they have opened
 	if focus_locked and not moved and on_shown_games(win) then
 		hl.timer(function()
@@ -674,11 +782,12 @@ hl.on("window.open", function(win)
 	end
 end)
 
--- Leave games or heroic once its last window has closed
+-- Leave games or bigpicture once its last window has closed
 hl.on("window.close", function()
 	hl.timer(function()
+		forget_steam_home_later()
 		local name = current_name()
-		if (name == GAMES or name == HEROIC) and #windows_on(name) == 0 then
+		if (name == GAMES or name == BIG_PICTURE) and #windows_on(name) == 0 then
 			go_back("any")
 		end
 	end, { timeout = 300, type = "oneshot" })
@@ -723,7 +832,7 @@ hl.bind("SUPER + G", function()
 	end, { timeout = POLL_MS, type = "repeat" })
 end)
 
-hl.bind("SUPER + H", toggle_heroic)
+hl.bind("SUPER + H", toggle_big_picture)
 hl.bind("SUPER + ALT + G", function()
 	without_switch_animation(edit_games)
 end)

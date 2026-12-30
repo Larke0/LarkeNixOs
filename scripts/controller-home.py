@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Watches gamepads: Home opens games or Heroic (hold it for the recorder), and
+# Watches gamepads: Home opens games or Steam Big Picture (hold it for the recorder), and
 # everything else is forwarded through a virtual copy. Inputs also count as
 # activity, like the keyboard and mouse. Also notifies about connecting,
 # disconnecting and low battery.
@@ -40,9 +40,9 @@ def open_recorder():
     subprocess.Popen(["gsr-ui-cli", "toggle-show"])
 
 
-def toggle_heroic():
+def toggle_big_picture():
     # Defined in dots/hypr/hyprland/gameworkspace.lua
-    subprocess.Popen(["hyprctl", "eval", "toggle_heroic()"], stdout=subprocess.DEVNULL)
+    subprocess.Popen(["hyprctl", "eval", "toggle_big_picture()"], stdout=subprocess.DEVNULL)
 
 
 class Activity:
@@ -114,7 +114,7 @@ def watch(path):
                     hold.start()
                 elif ev.value == 0 and hold and hold.is_alive():
                     hold.cancel()
-                    toggle_heroic()
+                    toggle_big_picture()
                 continue  # swallow Home, don't forward it
             ui.write_event(ev)
     except OSError:
