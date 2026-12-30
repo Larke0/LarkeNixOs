@@ -100,92 +100,95 @@
   # OpenCL for the AMD GPU
   hardware.graphics.extraPackages = [ pkgs.rocmPackages.clr.icd ];
 
-  systemd.user.services.llama-server = {
-    description = "llama.cpp Vulkan inference server";
-    after = [ "network.target" ];
-    wantedBy = [ "default.target" ];
-
-    environment = {
-      MANGOHUD = "0";
-    };
-
-    serviceConfig = {
-      ExecStart = ''
-        ${pkgs.llama-cpp.override { vulkanSupport = true; }}/bin/llama-server \
-          --models-preset %h/.ai/models.ini \
-          --models-max 1 \
-          --sleep-idle-seconds 900 \
-          --parallel 1 \
-          --host 127.0.0.1 \
-          --port 8090
-      '';
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-  };
+  # Local AI, turned off: llama-server here, the rest below
+  # systemd.user.services.llama-server = {
+  #   description = "llama.cpp Vulkan inference server";
+  #   after = [ "network.target" ];
+  #   wantedBy = [ "default.target" ];
+  #
+  #   environment = {
+  #     MANGOHUD = "0";
+  #   };
+  #
+  #   serviceConfig = {
+  #     ExecStart = ''
+  #       ${pkgs.llama-cpp.override { vulkanSupport = true; }}/bin/llama-server \
+  #         --models-preset %h/.ai/models.ini \
+  #         --models-max 1 \
+  #         --sleep-idle-seconds 900 \
+  #         --parallel 1 \
+  #         --host 127.0.0.1 \
+  #         --port 8090
+  #     '';
+  #     Restart = "on-failure";
+  #     RestartSec = 5;
+  #   };
+  # };
 
 
   programs.quartus.enable = true;
 
   
-  services.ollama = {
-    enable = true;
-    # Tell the service to use the specific Vulkan-enabled build
-    package = pkgs-unstable.ollama-vulkan;
-  };
-
-
-   # Ensure the ollama user can access the hardware
-  users.groups.render.members = [ "ollama" ];
-  users.groups.video.members = [ "ollama" ];
-
-  services.open-webui = {
-    enable = true;
-    port = 8080; 
-    environment = {
-      WEBUI_AUTH = "False";
-      OLLAMA_API_BASE_URL = "http://127.0.0.1:11434";
-      
-      # Tell Open WebUI to allow web search
-      ENABLE_RAG_WEB_SEARCH = "True";
-      RAG_WEB_SEARCH_ENGINE = "searxng";
-      RAG_WEB_SEARCH_RESULT_COUNT = "3";
-      SEARXNG_QUERY_URL = "http://127.0.0.1:8081/search?q=<query>";
-    };
-  };
-
-  services.searx = {
-    enable = true;
-    settings = {
-      server = {
-        port = 8081;
-        bind_address = "127.0.0.1";
-        secret_key = "b013d6db3368b9c091fd2c8c923d400a63db4236834c16d2ee7eb9101043c0bc";
-      };
-      search = {
-        # JSON format is required for the LLM to parse the results
-        formats = [ "html" "json" ]; 
-      };
-    };
-  };
-
-  # local llm
-  virtualisation.oci-containers = {
-    backend = "podman";
-    containers.lemonade-server = {
-      image = "ghcr.io/lemonade-sdk/lemonade-server:latest";
-      ports = [ "13305:13305" ];
-      volumes = [ "lemonade-models:/opt/lemonade/.cache/lemonade" ];
-      autoStart = true;
-      
-      extraOptions = [
-        # AMD ROCm Compute & Display Devices
-        "--device=/dev/kfd"
-        "--device=/dev/dri"
-        "--security-opt=seccomp=unconfined"
-      ];
-    };
-  };
+  # Local AI, turned off. Open WebUI's port 8080 is also the one Heroic uses to
+  # talk to Steam, so give it another port when turning it back on.
+  # services.ollama = {
+  #   enable = true;
+  #   # Tell the service to use the specific Vulkan-enabled build
+  #   package = pkgs-unstable.ollama-vulkan;
+  # };
+  #
+  #
+  #  # Ensure the ollama user can access the hardware
+  # users.groups.render.members = [ "ollama" ];
+  # users.groups.video.members = [ "ollama" ];
+  #
+  # services.open-webui = {
+  #   enable = true;
+  #   port = 8080;
+  #   environment = {
+  #     WEBUI_AUTH = "False";
+  #     OLLAMA_API_BASE_URL = "http://127.0.0.1:11434";
+  #
+  #     # Tell Open WebUI to allow web search
+  #     ENABLE_RAG_WEB_SEARCH = "True";
+  #     RAG_WEB_SEARCH_ENGINE = "searxng";
+  #     RAG_WEB_SEARCH_RESULT_COUNT = "3";
+  #     SEARXNG_QUERY_URL = "http://127.0.0.1:8081/search?q=<query>";
+  #   };
+  # };
+  #
+  # services.searx = {
+  #   enable = true;
+  #   settings = {
+  #     server = {
+  #       port = 8081;
+  #       bind_address = "127.0.0.1";
+  #       secret_key = "b013d6db3368b9c091fd2c8c923d400a63db4236834c16d2ee7eb9101043c0bc";
+  #     };
+  #     search = {
+  #       # JSON format is required for the LLM to parse the results
+  #       formats = [ "html" "json" ];
+  #     };
+  #   };
+  # };
+  #
+  # # local llm
+  # virtualisation.oci-containers = {
+  #   backend = "podman";
+  #   containers.lemonade-server = {
+  #     image = "ghcr.io/lemonade-sdk/lemonade-server:latest";
+  #     ports = [ "13305:13305" ];
+  #     volumes = [ "lemonade-models:/opt/lemonade/.cache/lemonade" ];
+  #     autoStart = true;
+  #
+  #     extraOptions = [
+  #       # AMD ROCm Compute & Display Devices
+  #       "--device=/dev/kfd"
+  #       "--device=/dev/dri"
+  #       "--security-opt=seccomp=unconfined"
+  #     ];
+  #   };
+  # };
 
   # Sign Boot for secure boot
   boot.loader.systemd-boot.extraInstallCommands = ''

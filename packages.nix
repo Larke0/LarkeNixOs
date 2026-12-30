@@ -164,9 +164,9 @@ in
     powertop
     sbctl
   ]
-  # Desktop only. Its AI servers (Ollama, llama-server) are in kohaku/configuration.nix
+  # Desktop only. Its AI servers (Ollama, llama-server) are turned off in kohaku/configuration.nix
   ++ onlyOn "kohaku" [
-    (unstable.llama-cpp.override { vulkanSupport = true; })
+    # (unstable.llama-cpp.override { vulkanSupport = true; })
     wtype
     amdgpu_top
   ];
