@@ -1,8 +1,7 @@
 # Opens XIVLauncher, or with --play logs in and starts Final Fantasy XIV directly.
 # Before that, it installs or updates ReShade with ffxiv-reshade and sets up or repairs
 # Proton with ffxiv-proton, each in a terminal when needed, and opens Steam if the account
-# needs it. The first time Steam is open, it also adds the game to Steam's library,
-# with the cover art of Steam's own version.
+# needs it. It also keeps the game's desktop entry, unless Steam has its own.
 
 cd "$HOME" # Steam's sandbox can't start from some folders, like /etc/nixos
 
@@ -12,9 +11,8 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/ffxiv
 data=${XDG_DATA_HOME:-$HOME/.local/share}/ffxiv-reshade
 
 usage() {
-  echo "Usage: ffxiv                   open XIVLauncher"
-  echo "       ffxiv --play            log in with the saved account and start the game"
-  echo "       ffxiv --add-to-steam    put the game and its cover art in Steam's library again"
+  echo "Usage: ffxiv           open XIVLauncher"
+  echo "       ffxiv --play    log in with the saved account and start the game"
 }
 say() {
   echo "$1"
@@ -24,8 +22,8 @@ say() {
 play=false
 case "${1:-}" in
   "") ;;
-  --play) play=true ;;
-  --add-to-steam) ;;
+  --play) play=true ;; # Steam adds the official launcher's command after it, which isn't used
+  --desktop-entry) ;; # Used by home/ffxiv.nix
   --wait-for-steam) ;; # Used by start_steam below
   -h | --help) usage; exit ;;
   *) usage >&2; exit 1 ;;
@@ -102,63 +100,26 @@ start_steam() {
   steam_ready "$from"
 }
 
-# Is the game in Steam's library, for any account on this machine?
-in_steam() { grep -qaF '"ffxiv"' "$HOME"/.steam/steam/userdata/*/config/shortcuts.vdf 2>/dev/null; }
+# Is Steam's Final Fantasy XIV (39210) installed? It's only the official launcher, and
+# modules/steam-ffxiv makes it start this script instead
+steam_version_installed() {
+  local library
+  while IFS= read -r library; do
+    if grep -qsE '"StateFlags"\s+"4"' "$library/steamapps/appmanifest_39210.acf"; then return 0; fi
+  done < <(sed -nE 's/^\s*"path"\s+"(.*)"/\1/p' "$HOME/.steam/steam/steamapps/libraryfolders.vdf" 2>/dev/null)
+  return 1
+}
 
-# Adds the "Final Fantasy XIV" desktop entry (ffxiv --play) to Steam, which has to be open.
-# Steam only accepts this link if that file in /tmp exists, and deletes it afterwards
-add_to_steam() {
-  if ! in_steam; then
-    touch /tmp/addnonsteamgamefile
-    timeout 30 steam "steam://addnonsteamgame/$(jq -rn --arg path "$(readlink -f "$DESKTOP_ENTRY")" '$path | @uri')" \
-      >/dev/null 2>&1 </dev/null || true
-    for _ in {1..20}; do
-      ! in_steam || break
-      sleep 0.5
-    done
-    in_steam || return 1
+# Keeps a single "Final Fantasy XIV" in the app launcher: Steam's own entry if its version
+# is installed and has one, or else the one from home/ffxiv.nix
+sync_desktop_entry() {
+  local apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+  if steam_version_installed \
+    && grep -qsxE 'Exec=steam steam://rungameid/39210' "$apps"/*.desktop; then
+    rm -f "$apps/ffxiv.desktop"
+  elif ! cmp -s "$DESKTOP_ENTRY" "$apps/ffxiv.desktop"; then
+    install -Dm644 "$DESKTOP_ENTRY" "$apps/ffxiv.desktop"
   fi
-  mkdir -p "$state"
-  touch "$state/steam-added" # So it isn't added again if you remove it
-}
-
-# Prints the ID Steam gave the game in the shortcuts.vdf $1. It's the 4 bytes after
-# "appid", lowest first, and the name and command come right after it
-steam_id() {
-  local hex
-  hex=$(od -An -v -tx1 "$1" | tr -d ' \n' \
-    | grep -oP '02617070696400\K[0-9a-f]{8}(?=014170704e616d6500(?:(?!00)..)*0001457865002266667869762200)' | head -n1) || true
-  [ -z "$hex" ] || echo "$((16#${hex:6:2}${hex:4:2}${hex:2:2}${hex:0:2}))"
-}
-
-# Gives the game in Steam the art of Steam's own Final Fantasy XIV (39210). Art that's
-# already there, such as your own, is kept
-add_art() {
-  local vdf id grid slot tmp failed=0
-  for vdf in "$HOME"/.steam/steam/userdata/*/config/shortcuts.vdf; do
-    [ -e "$vdf" ] || continue
-    id=$(steam_id "$vdf")
-    [ -n "$id" ] || continue
-    grid=${vdf%/*}/grid
-    mkdir -p "$grid"
-    # Cover, wide cover, background and logo: Steam's name for it, then the file there
-    for slot in p.jpg:library_600x900_2x.jpg .jpg:library_header_2x.jpg \
-      _hero.jpg:library_hero_2x.jpg _logo.png:logo_2x.png; do
-      if compgen -G "$grid/$id${slot%%.*}.*" >/dev/null; then continue; fi
-      tmp=$(mktemp "$grid/.ffxiv.XXXXXX")
-      if curl -fsSL -m 30 -o "$tmp" \
-        "https://shared.steamstatic.com/store_item_assets/steam/apps/39210/${slot#*:}" 2>/dev/null; then
-        chmod 644 "$tmp"
-        mv "$tmp" "$grid/$id${slot%%:*}"
-      else
-        rm -f "$tmp"
-        failed=1
-      fi
-    done
-  done
-  [ "$failed" = 0 ] || return 1
-  mkdir -p "$state"
-  touch "$state/steam-art" # So it doesn't come back if you remove it
 }
 
 # Prints what ffxiv-reshade has to do: "install", "update" or nothing
@@ -220,12 +181,8 @@ run_proton() {
 
 if [ "${1:-}" = --wait-for-steam ]; then wait_for_steam "$2"; exit; fi
 
-if [ "${1:-}" = --add-to-steam ]; then
-  if ! start_steam || ! add_to_steam; then say "Couldn't add the game to Steam"; exit 1; fi
-  if ! add_art; then say "The game is in Steam's library, but its cover art didn't download"; exit 1; fi
-  say "The game is in Steam's library"
-  exit
-fi
+sync_desktop_entry || true
+if [ "${1:-}" = --desktop-entry ]; then exit; fi
 
 if running; then
   if $play; then say "The game is already running"; exit; fi
@@ -248,12 +205,6 @@ if ! running && uses_steam && ! start_steam; then
   say "Steam did not log in. Opening XIVLauncher's menu instead"
   play=false
 fi
-
-# In the background, so the game doesn't wait for it
-{
-  if [ ! -e "$state/steam-added" ] && steam_ready 0; then add_to_steam || true; fi
-  if [ ! -e "$state/steam-art" ] && in_steam; then add_art || true; fi
-} &
 
 $play || exec XIVLauncher.Core
 

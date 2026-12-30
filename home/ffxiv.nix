@@ -1,6 +1,6 @@
 # Final Fantasy XIV:
-#   "ffxiv"          opens XIVLauncher, or starts the game directly with --play. It also adds
-#                    the game to Steam once, with cover art, and --add-to-steam does that again
+#   "ffxiv"          opens XIVLauncher, or starts the game directly with --play. If Steam's
+#                    version is installed, modules/steam-ffxiv makes it start this too
 #   "ffxiv-reshade"  installs ReShade again. Presets are up to you
 #   "ffxiv-proton"   puts XIVLauncher on Proton's wine, DXVK and vkd3d-proton, on Wayland (needed for
 #                    FSR 4 with OptiScaler, which is installed by hand), or --remove undoes it
@@ -48,12 +48,22 @@ let
     text = builtins.readFile ../scripts/ffxiv-proton.sh;
   };
 
+  # The script puts this in ~/.local/share/applications, and removes it when Steam has its own
+  desktopEntry = pkgs.makeDesktopItem {
+    name = "ffxiv";
+    desktopName = "Final Fantasy XIV";
+    comment = "Log in and play";
+    exec = "ffxiv --play";
+    icon = "${../dots/icons/ffxiv.png}";
+    categories = [ "Game" ];
+    startupWMClass = "ffxiv_dx11.exe";
+  };
+
   # XIVLauncher.Core, Steam and kitty come from the system's PATH
   ffxiv = pkgs.writeShellApplication {
     name = "ffxiv";
-    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl findutils gnugrep gnused jq libnotify procps reshade protonSetup util-linux ];
-    # What it adds to Steam
-    runtimeEnv.DESKTOP_ENTRY = "${config.home.profileDirectory}/share/applications/ffxiv.desktop";
+    runtimeInputs = with pkgs; [ bash binutils-unwrapped coreutils curl diffutils findutils gnugrep gnused jq libnotify procps reshade protonSetup util-linux ];
+    runtimeEnv.DESKTOP_ENTRY = "${desktopEntry}/share/applications/ffxiv.desktop";
     text = builtins.readFile ../scripts/ffxiv.sh;
   };
 in
@@ -62,14 +72,9 @@ in
 
   xdg.dataFile."ffxiv-proton/wine".source = xivWine;
 
-  xdg.desktopEntries.ffxiv = {
-    name = "Final Fantasy XIV";
-    comment = "Log in and play";
-    exec = "ffxiv --play";
-    icon = "${../dots/icons/ffxiv.png}";
-    categories = [ "Game" ];
-    settings.StartupWMClass = "ffxiv_dx11.exe";
-  };
+  home.activation.ffxivDesktopEntry = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    run ${ffxiv}/bin/ffxiv --desktop-entry || true
+  '';
 
   # Replaces the xivlauncher package's own entry, so it goes through the script too
   xdg.desktopEntries.xivlauncher = {

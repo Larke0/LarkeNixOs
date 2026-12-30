@@ -15,5 +15,12 @@ in
       version = "1.0.0";
       src = ../modules/steam-one-game;
     })
+
+    # Makes Steam's Final Fantasy XIV start the ffxiv script (see ffxiv.nix)
+    (millennium.starlight.buildStarlightPlugin {
+      pname = "steam-ffxiv";
+      version = "1.0.0";
+      src = ../modules/steam-ffxiv;
+    })
   ];
 }

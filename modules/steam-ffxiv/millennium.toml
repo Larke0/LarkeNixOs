@@ -1,0 +1,13 @@
+[plugin]
+id = "larke.ffxiv"
+name = "FFXIV through XIVLauncher"
+version = "1.0.0"
+author = "Larke"
+description = "Makes Steam's Final Fantasy XIV start through the ffxiv script."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
