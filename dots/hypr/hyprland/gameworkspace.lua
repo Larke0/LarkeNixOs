@@ -175,9 +175,8 @@ remember(hl.get_active_workspace())
 -- other ways out. After a switch, the next ones wait SETTLE_MS, so the curves
 -- don't change while it plays.
 --
--- Games are drawn over Big Picture. So from bigpicture to games, games comes in over it.
--- From games to bigpicture, both fade with the same curve. Both fill the screen, so
--- little of the wallpaper shows through.
+-- Between the two, games is always the one on top: from bigpicture it comes in over
+-- it, and to bigpicture it goes out over it. See raise_games for how it stays on top.
 local SWITCH_SPEED = 4 -- In tenths of a second
 local SETTLE_MS = 500
 -- A new switch starts its fade from the beginning, so switching again halfway
@@ -209,7 +208,6 @@ local MODES = {
 	normal = { usual_spec("workspacesIn", true), usual_spec("workspacesOut", true) },
 	entering = { games_spec("workspacesIn", "games_fade"), games_spec("workspacesOut", "games_hold") },
 	leaving = { games_spec("workspacesIn", "games_jump"), games_spec("workspacesOut", "games_fade") },
-	crossfade = { games_spec("workspacesIn", "games_fade"), games_spec("workspacesOut", "games_fade") },
 	-- SUPER + ALT + G
 	paused = { usual_spec("workspacesIn", false), usual_spec("workspacesOut", false) },
 }
@@ -239,6 +237,37 @@ local function settled_mode(monitor)
 	return on_games(monitor) and "leaving" or "normal"
 end
 
+-- During a switch, Hyprland draws fullscreen and maximized windows in stacking
+-- order, whichever workspace they're on, and opening or clicking a window raises
+-- it. So this puts the windows of the workspace called name back over those of the
+-- others, except the workspace called above_ok, which can stay over it.
+-- It raises the fullscreen window and what's over it, such as a game's popups, in
+-- the same order, and only if needed, because raising can show hidden popups.
+local function raise_over(name, above_ok)
+	local windows, covered = {}, false
+	for _, win in ipairs(hl.get_windows() or {}) do -- From bottom to top
+		local ws = win.workspace and win.workspace.name
+		if ws == name then
+			if #windows > 0 or win.fullscreen == 2 then
+				windows[#windows + 1] = win.address
+			end
+		elseif #windows > 0 and ws ~= above_ok and (win.fullscreen or 0) ~= 0 then
+			covered = true
+		end
+	end
+	if covered then
+		for _, address in ipairs(windows) do
+			hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. address }))
+		end
+	end
+end
+
+-- Normal workspaces at the bottom, then bigpicture, then games
+local function raise_games()
+	raise_over(BIG_PICTURE, GAMES)
+	raise_over(GAMES)
+end
+
 local function settle_later()
 	if settle_timer then
 		settle_timer:set_enabled(false)
@@ -246,6 +275,9 @@ local function settle_later()
 	settle_timer = hl.timer(function()
 		settle_timer = nil
 		set_mode(settled_mode())
+		if on_games() then
+			raise_games() -- For other ways out
+		end
 	end, { timeout = SETTLE_MS, type = "oneshot" })
 end
 
@@ -265,10 +297,14 @@ prepare_switch = function(to)
 		return
 	end
 	local from = current_name()
-	if to == GAMES or to == BIG_PICTURE then
-		set_mode((to == BIG_PICTURE and from == GAMES) and "crossfade" or "entering")
+	local leaving = from == GAMES or from == BIG_PICTURE
+	if to == GAMES or (to == BIG_PICTURE and from ~= GAMES) then
+		set_mode("entering")
 	else
-		set_mode((from == GAMES or from == BIG_PICTURE) and "leaving" or "normal")
+		set_mode(leaving and "leaving" or "normal")
+	end
+	if leaving or to == GAMES or to == BIG_PICTURE then
+		raise_games()
 	end
 	settle_later()
 end
