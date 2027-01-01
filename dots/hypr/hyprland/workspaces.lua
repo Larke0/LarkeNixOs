@@ -100,6 +100,12 @@ local function step(delta, move)
 	end
 end
 
+-- Scrolling over the workspaces in Caelestia's bar. Global, because
+-- modules/caelestia-workspace-scroll.patch calls it through Hyprland's socket.
+function step_workspace(delta)
+	step(delta)()
+end
+
 local function go_to_empty(move)
 	return function()
 		local id = M.first_empty()

@@ -48,6 +48,7 @@ in
         ../modules/caelestia-unplugged-audio.patch # Hide sound devices with nothing plugged in
         ../modules/caelestia-click-popouts.patch # Open the bar's menus and the panels at the screen edges on click. Those edges glow on hover
         ../modules/caelestia-battery-percentage.patch # Show the percentage on the battery icon on hover
+        ../modules/caelestia-workspace-scroll.patch # Scrolling over the bar's workspaces wraps around, like SUPER + scroll
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
