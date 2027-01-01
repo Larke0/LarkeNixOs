@@ -198,3 +198,13 @@ for _, hw in ipairs(hardware_keys) do
 	-- Falls back to an empty table {} if opts are not specified
 	hl.bind(hw.key, hl.dsp.exec_cmd(hw.cmd), hw.opts or {})
 end
+
+-- -----------------------------------------------------------------------------
+-- 4. Touchpad Gestures
+-- -----------------------------------------------------------------------------
+-- Three fingers up/down: switch workspace
+hl.gesture({
+	fingers = 3,
+	direction = "vertical",
+	action = "workspace",
+})
