@@ -2,6 +2,7 @@
 {
   imports = [
     ./audio.nix
+    ./bluetooth-autoconnect.nix
     ./boot.nix
     ./desktop.nix
     ./desktop-priority.nix
