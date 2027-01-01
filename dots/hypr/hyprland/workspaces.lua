@@ -39,8 +39,9 @@ function M.first_empty()
 end
 
 -- Runs just before each switch here, with the workspace it goes to (nil when it
--- isn't known). gameworkspace.lua sets it, to pick the switch animation.
-function M.before_switch(_) end
+-- isn't known). gameworkspace.lua sets it, to pick the switch animation. wrap is
+-- "next" from the last one to the first, "previous" the other way, or nil.
+function M.before_switch(_, _wrap) end
 
 -- Hides the open special workspace. Returns whether there was one.
 function M.close_special()
@@ -53,8 +54,8 @@ function M.close_special()
 end
 
 -- Goes to a workspace, or takes the focused window there
-local function go(id, move)
-	M.before_switch(id)
+local function go(id, move, wrap)
+	M.before_switch(id, wrap)
 	if move then
 		local win = hl.get_active_window()
 		if win then
@@ -88,7 +89,14 @@ local function step(delta, move)
 			-- On a named workspace such as games: start from the edge
 			index = delta > 0 and -1 or 0
 		end
-		go(first + (index + delta) % PER_MONITOR, move)
+		local target = index + delta
+		local wrap
+		if target >= PER_MONITOR then
+			wrap = "next"
+		elseif target < 0 then
+			wrap = "previous"
+		end
+		go(first + target % PER_MONITOR, move, wrap)
 	end
 end
 

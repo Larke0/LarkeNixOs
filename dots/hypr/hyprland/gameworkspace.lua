@@ -204,7 +204,19 @@ local function usual_spec(leaf, enabled)
 	return spec
 end
 
+-- Hyprland slides by which number is higher, so wrapping around from 10 to 1 would
+-- look like going back. This slides in a set direction instead.
+local function wrap_specs(side)
+	local specs = { usual_spec("workspacesIn", true), usual_spec("workspacesOut", true) }
+	for _, spec in ipairs(specs) do
+		spec.style = "slide " .. side
+	end
+	return specs
+end
+
 local MODES = {
+	wrap_next = wrap_specs("bottom"), -- The new one comes in from the bottom
+	wrap_previous = wrap_specs("top"),
 	normal = { usual_spec("workspacesIn", true), usual_spec("workspacesOut", true) },
 	entering = { games_spec("workspacesIn", "games_fade"), games_spec("workspacesOut", "games_hold") },
 	leaving = { games_spec("workspacesIn", "games_jump"), games_spec("workspacesOut", "games_fade") },
@@ -292,7 +304,8 @@ hl.on("monitor.focused", function(monitor)
 end)
 set_mode(settled_mode())
 
-prepare_switch = function(to)
+-- wrap: see before_switch in workspaces.lua
+prepare_switch = function(to, wrap)
 	if paused then
 		return
 	end
@@ -301,7 +314,7 @@ prepare_switch = function(to)
 	if to == GAMES or (to == BIG_PICTURE and from ~= GAMES) then
 		set_mode("entering")
 	else
-		set_mode(leaving and "leaving" or "normal")
+		set_mode(leaving and "leaving" or wrap and "wrap_" .. wrap or "normal")
 	end
 	if leaving or to == GAMES or to == BIG_PICTURE then
 		raise_games()
