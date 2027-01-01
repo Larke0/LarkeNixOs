@@ -1,0 +1,98 @@
+diff --git a/modules/bar/components/status/BatteryStatus.qml b/modules/bar/components/status/BatteryStatus.qml
+index 7798af6..b963a64 100644
+--- a/modules/bar/components/status/BatteryStatus.qml
++++ b/modules/bar/components/status/BatteryStatus.qml
+@@ -1,23 +1,81 @@
+ import QtQuick
+ import Quickshell.Services.UPower
++import Caelestia.Config
+ import Caelestia.Scheme
+ import qs.components
+ import qs.utils
+ 
+-MaterialIcon {
++Item {
++    id: root
++
+     required property color colour
+ 
+-    animate: true
+-    text: {
+-        if (!UPower.displayDevice.isLaptopBattery) {
+-            if (PowerProfiles.profile === PowerProfile.PowerSaver)
+-                return "energy_savings_leaf";
+-            if (PowerProfiles.profile === PowerProfile.Performance)
+-                return "rocket_launch";
+-            return "balance";
++    readonly property bool showPercentage: hover.hovered && UPower.displayDevice.isLaptopBattery
++    readonly property color currentColour: !UPower.onBattery || UPower.displayDevice.percentage > 0.2 ? colour : Colours.palette.error
++
++    implicitWidth: icon.implicitWidth
++    implicitHeight: icon.implicitHeight
++
++    // As wide as the bar, because the icon is narrow
++    Item {
++        anchors.centerIn: parent
++        width: Tokens.sizes.bar.innerWidth
++        height: parent.height
++
++        HoverHandler {
++            id: hover
++        }
++    }
++
++    Item {
++        anchors.fill: parent
++        opacity: root.showPercentage ? 0.6 : 1
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.SlowEffects
++                duration: Tokens.anim.durations.expressiveSlowEffects * 2
++            }
++        }
++
++        MaterialIcon {
++            id: icon
++
++            animate: true
++            text: {
++                if (!UPower.displayDevice.isLaptopBattery) {
++                    if (PowerProfiles.profile === PowerProfile.PowerSaver)
++                        return "energy_savings_leaf";
++                    if (PowerProfiles.profile === PowerProfile.Performance)
++                        return "rocket_launch";
++                    return "balance";
++                }
++                return Icons.getBatteryIcon(UPower.displayDevice.percentage, [UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged, UPowerDeviceState.PendingCharge].includes(UPower.displayDevice.state));
++            }
++            color: root.currentColour
++            fill: 1
++        }
++    }
++
++    // Shown over the icon on hover
++    StyledText {
++        anchors.centerIn: parent
++        width: Tokens.sizes.bar.innerWidth - Tokens.padding.extraSmall * 2
++        horizontalAlignment: Text.AlignHCenter
++        text: `${Math.round(UPower.displayDevice.percentage * 100)}`
++        color: root.currentColour
++        style: Text.Outline // Separates it from the icon
++        styleColor: Colours.palette.surfaceContainer
++        font: Tokens.font.label.builders.small.weight(Font.Bold).build()
++        fontSizeMode: Text.HorizontalFit // "100" is wide
++        minimumPointSize: 6
++        opacity: root.showPercentage ? 1 : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.SlowEffects
++                duration: Tokens.anim.durations.expressiveSlowEffects * 2
++            }
+         }
+-        return Icons.getBatteryIcon(UPower.displayDevice.percentage, [UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged, UPowerDeviceState.PendingCharge].includes(UPower.displayDevice.state));
+     }
+-    color: !UPower.onBattery || UPower.displayDevice.percentage > 0.2 ? colour : Colours.palette.error
+-    fill: 1
+ }

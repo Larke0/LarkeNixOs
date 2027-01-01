@@ -47,6 +47,7 @@ in
         ../modules/caelestia-bluetooth-pairing.patch # Save, trust and connect newly paired devices
         ../modules/caelestia-unplugged-audio.patch # Hide sound devices with nothing plugged in
         ../modules/caelestia-click-popouts.patch # Open the bar's menus and the panels at the screen edges on click. Those edges glow on hover
+        ../modules/caelestia-battery-percentage.patch # Show the percentage on the battery icon on hover
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
