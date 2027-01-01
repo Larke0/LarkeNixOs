@@ -18,6 +18,10 @@ question, stop there.
 - Use a single polkit prompt: prepare and check the edit as my user first
   (diff, `nix-instantiate --parse`), then run one root script that does
   everything. Run it in the background, because rebuilds can be slow.
+- For cosmetic changes (how something looks or animates), show me before
+  rebuilding: render the options to an image, open it on my screen, and ask which
+  one I prefer. Wait for my answer. Skip this only if the choice is obvious, for
+  example when I gave an exact value.
 - `rebuild` and `npush` are my own commands, and both call `sudo`. Inside the
   root script, use their steps instead, with `set -euo pipefail` so nothing is
   pushed if the rebuild fails:
