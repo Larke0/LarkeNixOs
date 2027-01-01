@@ -1,7 +1,7 @@
 # Keep trying to connect to the Bluetooth headphones while they aren't connected.
 # Headphones only call the laptop when they turn on, and BlueZ never calls them
-# by itself after a boot, and rarely after sleeping. Disconnecting by hand pauses
-# it until you connect again, wake the laptop or log in.
+# by itself after a boot, and rarely after sleeping. Disconnecting by hand, or
+# turning them off, pauses it until they connect again, you wake the laptop or log in.
 # Only on suika, so that kohaku doesn't fight over them.
 { pkgs, ... }:
 

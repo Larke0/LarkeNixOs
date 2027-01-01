@@ -1,8 +1,8 @@
 """Keeps trying to connect to the paired Bluetooth headphones.
 
-Pauses when they are disconnected by hand on this computer. Connecting them
-again, waking the computer, turning Bluetooth off and on, or logging in ends
-the pause.
+Pauses when they are disconnected by hand, or turned off. Connecting them again
+(which they do themselves when they turn on), waking the computer, turning
+Bluetooth off and on, or logging in ends the pause.
 Run by suika/bluetooth-autoconnect.nix.
 """
 
@@ -14,8 +14,11 @@ BLUEZ = "org.bluez"
 ADAPTER = "org.bluez.Adapter1"
 DEVICE = "org.bluez.Device1"
 
-# A shorter connection is a failed attempt, which BlueZ also ends "locally"
+# A shorter connection is a failed attempt, unless BlueZ said that it worked
 LASTED = 5
+# Anything else, like a timeout, means they were lost. "Remote" is also used when
+# disconnecting here, as the headphones hang up first once their audio is closed
+BY_HAND = ("org.bluez.Reason.Local", "org.bluez.Reason.Remote")
 # Sleeping also disconnects them, which can be reported just after waking
 WAKING = 15
 # Often in the first minutes, then once a minute to save battery
@@ -61,9 +64,9 @@ class AutoConnect:
     def on_disconnected(self, path, reason, _message):
         lasted = time.monotonic() - self.connected_at.get(path, float("-inf")) >= LASTED
         sleeping = self.asleep or time.monotonic() - self.woke_at < WAKING
-        if lasted and not sleeping and reason == "org.bluez.Reason.Local":
+        if lasted and not sleeping and reason in BY_HAND:
             self.paused.add(path)
-            print(f"{path} was disconnected by hand, pausing", flush=True)
+            print(f"{path} was disconnected by hand ({reason}), pausing", flush=True)
         elif lasted:
             print(f"{path} was lost ({reason})", flush=True)
             self.retry_soon()
@@ -130,6 +133,7 @@ class AutoConnect:
         self.connecting = False
         try:
             bus.call_finish(result)
+            self.connected_at[path] = float("-inf")  # It worked, however short
             print(f"Connected to {path}", flush=True)
         except GLib.Error:
             pass  # Off or out of range
