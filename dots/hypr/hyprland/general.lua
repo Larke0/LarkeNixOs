@@ -3,7 +3,7 @@
 hl.config({
 	input = {
 		accel_profile = "flat",
-		sensitivity = -0.8,
+		--sensitivity = -0.8,
 		kb_layout = "br",
 		kb_variant = "abnt2",
 		scroll_factor = 2,
