@@ -234,10 +234,7 @@ local function settled_mode(monitor)
 	if paused then
 		return "paused"
 	end
-	-- Empty, there's nothing to fade out. A touchpad swipe goes by the style set
-	-- here, and is horizontal with any other than the usual one.
-	local ws = hl.get_active_workspace(monitor)
-	return on_games(monitor) and ws.windows > 0 and "leaving" or "normal"
+	return on_games(monitor) and "leaving" or "normal"
 end
 
 -- During a switch, Hyprland draws fullscreen and maximized windows in stacking

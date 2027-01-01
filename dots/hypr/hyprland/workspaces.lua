@@ -130,6 +130,12 @@ for dir, delta in pairs({ down = 1, up = -1 }) do
 	end)
 end
 
+-- Touchpad: three fingers up is the next one, down the previous. Hyprland's own
+-- "workspace" gesture would follow your fingers, but it also goes to games and
+-- bigpicture. "start" switches as soon as you swipe, not when you let go.
+hl.gesture({ fingers = 3, direction = "up", action = { start = step(1) } })
+hl.gesture({ fingers = 3, direction = "down", action = { start = step(-1) } })
+
 hl.bind("SUPER + X", go_to_empty())
 hl.bind("SUPER + ALT + X", go_to_empty(true))
 hl.bind("SUPER + A", M.close_special)
