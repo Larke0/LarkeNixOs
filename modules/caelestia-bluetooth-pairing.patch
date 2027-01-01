@@ -1,0 +1,121 @@
+diff -ruN a/modules/bar/popouts/Bluetooth.qml b/modules/bar/popouts/Bluetooth.qml
+--- a/modules/bar/popouts/Bluetooth.qml	2027-01-01 19:52:28.664402912 -0300
++++ b/modules/bar/popouts/Bluetooth.qml	2027-01-01 19:52:28.700388966 -0300
+@@ -9,6 +9,7 @@
+ import Caelestia.Scheme
+ import qs.components
+ import qs.components.controls
++import qs.services
+ import qs.utils
+ 
+ ColumnLayout {
+@@ -71,7 +72,7 @@
+             id: device
+ 
+             required property BluetoothDevice modelData
+-            readonly property bool loading: modelData.state === BluetoothDeviceState.Connecting || modelData.state === BluetoothDeviceState.Disconnecting
++            readonly property bool loading: modelData.state === BluetoothDeviceState.Connecting || modelData.state === BluetoothDeviceState.Disconnecting || modelData.pairing
+ 
+             Layout.fillWidth: true
+             Layout.rightMargin: Tokens.padding.extraSmall
+@@ -130,7 +131,12 @@
+                 StateLayer {
+                     color: device.modelData.state === BluetoothDeviceState.Connected ? Colours.palette.onPrimary : Colours.palette.onSurface
+                     disabled: device.loading
+-                    onClicked: device.modelData.connected = !device.modelData.connected
++                    onClicked: {
++                        if (device.modelData.connected || device.modelData.paired)
++                            device.modelData.connected = !device.modelData.connected;
++                        else
++                            BtPairing.pair(device.modelData);
++                    }
+                 }
+ 
+                 MaterialIcon {
+diff -ruN a/modules/nexus/pages/bluetooth/BluetoothPairing.qml b/modules/nexus/pages/bluetooth/BluetoothPairing.qml
+--- a/modules/nexus/pages/bluetooth/BluetoothPairing.qml	2027-01-01 19:52:28.667383871 -0300
++++ b/modules/nexus/pages/bluetooth/BluetoothPairing.qml	2027-01-01 19:52:28.699343583 -0300
+@@ -9,6 +9,7 @@
+ import Caelestia.Scheme
+ import qs.components
+ import qs.components.controls
++import qs.services
+ import qs.utils
+ import qs.modules.nexus.common
+ 
+@@ -113,7 +114,7 @@
+ 
+                     onClicked: {
+                         root.pairingDevice = newDevice.modelData;
+-                        newDevice.modelData?.pair();
++                        BtPairing.pair(newDevice.modelData);
+                     }
+                 }
+ 
+diff -ruN a/services/BtPairing.qml b/services/BtPairing.qml
+--- a/services/BtPairing.qml	1969-12-31 21:00:00.000000000 -0300
++++ b/services/BtPairing.qml	2027-01-01 19:53:35.734079560 -0300
+@@ -0,0 +1,63 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Bluetooth
++
++// Pairs a new device, trusts it and connects to it. BlueZ only saves the pairing
++// if the adapter is pairable, which it isn't by default without a pairing agent.
++// Without that, the device is dropped and forgotten after a few seconds.
++Singleton {
++    id: root
++
++    property BluetoothDevice device
++    property bool madePairable
++
++    function pair(newDevice: BluetoothDevice): void {
++        if (!newDevice || newDevice.paired || newDevice.pairing || device?.pairing)
++            return;
++
++        connectTimer.stop();
++        device = newDevice;
++
++        const adapter = newDevice.adapter;
++        if (adapter && !adapter.pairable) {
++            madePairable = true;
++            adapter.pairable = true;
++        }
++        newDevice.pair();
++    }
++
++    Connections {
++        function onPairingChanged(): void {
++            if (root.device.pairing)
++                return;
++
++            if (root.madePairable) {
++                root.madePairable = false;
++                if (root.device.adapter)
++                    root.device.adapter.pairable = false;
++            }
++
++            if (root.device.paired) {
++                // Otherwise the audio it opens by itself is rejected
++                root.device.trusted = true;
++                connectTimer.restart();
++            }
++        }
++
++        target: root.device
++    }
++
++    // BlueZ hangs up a few seconds after pairing. Most devices then connect by
++    // themselves, so only connect to those that didn't.
++    Timer {
++        id: connectTimer
++
++        interval: 10000
++        onTriggered: {
++            if (root.device?.paired && !root.device.connected)
++                root.device.connect();
++        }
++    }
++}

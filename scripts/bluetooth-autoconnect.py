@@ -62,6 +62,8 @@ class AutoConnect:
             self.connected_at[path] = time.monotonic()
             self.paused.discard(path)
             self.remember(path)
+        elif interface == DEVICE and changed.get("Bonded"):
+            self.remember(path)
         elif interface == ADAPTER and changed.get("Powered"):
             self.paused.clear()
             self.retry_soon()
@@ -118,7 +120,7 @@ class AutoConnect:
 
     def remember(self, path):
         device = self.audio_devices().get(path)
-        if device:
+        if device and device["Bonded"]:  # Not one that is only being tried
             self.last_file.write_text(device["Address"])
 
     def target(self):

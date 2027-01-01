@@ -44,6 +44,7 @@ in
         ../modules/caelestia-polkit.patch # Password prompts for polkit, in place of GNOME's
         ../modules/caelestia-hidden-tray.patch # Arrow in the tray that opens the hidden icons
         ../modules/caelestia-recorder.patch # Game recorder overlay (see recorder.nix)
+        ../modules/caelestia-bluetooth-pairing.patch # Save, trust and connect newly paired devices
         ../modules/caelestia-unplugged-audio.patch # Hide sound devices with nothing plugged in
       ];
       postPatch = (old.postPatch or "") + ''
