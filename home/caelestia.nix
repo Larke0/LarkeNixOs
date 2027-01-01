@@ -46,6 +46,7 @@ in
         ../modules/caelestia-recorder.patch # Game recorder overlay (see recorder.nix)
         ../modules/caelestia-bluetooth-pairing.patch # Save, trust and connect newly paired devices
         ../modules/caelestia-unplugged-audio.patch # Hide sound devices with nothing plugged in
+        ../modules/caelestia-click-popouts.patch # Open the bar's menus and the panels at the screen edges on click. Those edges glow on hover
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
@@ -176,6 +177,8 @@ in
       };
 
       lock.hideNotifs = true;
+
+      osd.showOnHover = false; # Volume and brightness popup, only when they change
 
       services = {
         maxVolume = 1.5;

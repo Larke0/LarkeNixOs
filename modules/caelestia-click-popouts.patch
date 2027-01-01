@@ -1,0 +1,425 @@
+diff --git a/components/effects/FrostedGlow.qml b/components/effects/FrostedGlow.qml
+new file mode 100644
+index 0000000..5249192
+--- /dev/null
++++ b/components/effects/FrostedGlow.qml
+@@ -0,0 +1,87 @@
++import QtQuick
++import QtQuick.Shapes
++
++// Light seen through frosted glass: bright in the centre, with no visible edge
++Item {
++    id: root
++
++    property color color
++    property real gain: 1 // Above 1 for when only the dim outer part is visible
++
++    function shade(level: real): color {
++        return Qt.alpha(color, color.a * Math.min(1, level * gain));
++    }
++
++    visible: opacity > 0
++
++    Shape {
++        // A round gradient, stretched to fill the item
++        width: 100
++        height: 100
++        preferredRendererType: Shape.CurveRenderer
++        layer.enabled: true // Without it, Qt can draw several of these in the wrong place
++        layer.smooth: true
++        transform: Scale {
++            xScale: root.width / 100
++            yScale: root.height / 100
++        }
++
++        ShapePath {
++            strokeWidth: -1
++            fillGradient: RadialGradient {
++                centerX: 50
++                centerY: 50
++                centerRadius: 50
++                focalX: 50
++                focalY: 50
++
++                // Gaussian falloff
++                GradientStop {
++                    position: 0
++                    color: root.shade(1)
++                }
++                GradientStop {
++                    position: 0.15
++                    color: root.shade(0.905)
++                }
++                GradientStop {
++                    position: 0.3
++                    color: root.shade(0.669)
++                }
++                GradientStop {
++                    position: 0.4
++                    color: root.shade(0.488)
++                }
++                GradientStop {
++                    position: 0.5
++                    color: root.shade(0.325)
++                }
++                GradientStop {
++                    position: 0.6
++                    color: root.shade(0.195)
++                }
++                GradientStop {
++                    position: 0.7
++                    color: root.shade(0.105)
++                }
++                GradientStop {
++                    position: 0.8
++                    color: root.shade(0.0482)
++                }
++                GradientStop {
++                    position: 0.9
++                    color: root.shade(0.0162)
++                }
++                GradientStop {
++                    position: 1
++                    color: root.shade(0)
++                }
++            }
++
++            PathRectangle {
++                width: 100
++                height: 100
++            }
++        }
++    }
++}
+diff --git a/modules/bar/Bar.qml b/modules/bar/Bar.qml
+index 2f45a3c..cbe5479 100644
+--- a/modules/bar/Bar.qml
++++ b/modules/bar/Bar.qml
+@@ -36,7 +36,19 @@ ColumnLayout {
+         popouts.hasCurrent = true;
+     }
+ 
+-    function checkPopout(y: real): void {
++    // Closes the menu if it's already open
++    function togglePopout(name: string, item: Item): void {
++        if (popouts.hasCurrent && popouts.currentName === name) {
++            popouts.hasCurrent = false;
++            return;
++        }
++        popouts.currentName = name;
++        popouts.currentCenter = Qt.binding(() => item.mapToItem(root, 0, item.implicitHeight / 2).y);
++        popouts.hasCurrent = true;
++    }
++
++    // Called on left click. Tray icons and the active window handle their own clicks.
++    function clickPopout(y: real): void {
+         const ch = childAt(width / 2, y) as EntryWrapper;
+ 
+         if (ch?.entryId !== "tray")
+@@ -55,9 +67,7 @@ ColumnLayout {
+             if (icon?.name === "gamerecorder") {
+                 popouts.hasCurrent = false; // It has no popout
+             } else if (icon) {
+-                popouts.currentName = icon.name;
+-                popouts.currentCenter = Qt.binding(() => icon.mapToItem(root, 0, icon.implicitHeight / 2).y);
+-                popouts.hasCurrent = true;
++                togglePopout(icon.name, icon);
+             }
+         } else if (id === "tray") {
+             const tray = ch.item as Tray;
+@@ -67,27 +77,20 @@ ColumnLayout {
+             const itemsHeight = tray.layout.implicitHeight - (arrow.visible ? arrow.height + gap : 0);
+             if (!Config.bar.tray.compact || (tray.expanded && !tray.expandIcon.contains(mapToItem(tray.expandIcon, tray.implicitWidth / 2, y)))) {
+                 if (arrow.visible && layoutY > itemsHeight + gap / 2) {
+-                    openHiddenTray(tray);
++                    if (tray.hiddenTrayOpen)
++                        popouts.hasCurrent = false;
++                    else
++                        openHiddenTray(tray);
+                     return;
+                 }
+ 
+-                const index = Math.floor((layoutY + gap / 2) / (itemsHeight + gap) * tray.items.count);
+-                const trayItem = tray.items.itemAt(index);
+-                if (trayItem && Config.bar.popouts.tray) {
+-                    popouts.currentName = `traymenu${index}`;
+-                    popouts.currentCenter = Qt.binding(() => trayItem.mapToItem(root, 0, trayItem.implicitHeight / 2).y);
+-                    popouts.hasCurrent = true;
+-                } else {
+-                    popouts.hasCurrent = false;
+-                }
++                popouts.hasCurrent = false;
+             } else {
+                 popouts.hasCurrent = false;
+-                tray.expanded = true;
++                tray.expanded = !tray.expanded;
+             }
+-        } else if (id === "activeWindow" && Config.bar.popouts.activeWindow && Config.bar.activeWindow.showOnHover) {
+-            popouts.currentName = id.toLowerCase();
+-            popouts.currentCenter = (ch.item as Item).mapToItem(root, 0, (ch.item as Item).implicitHeight / 2).y ?? 0;
+-            popouts.hasCurrent = true;
++        } else {
++            popouts.hasCurrent = false;
+         }
+     }
+ 
+@@ -193,6 +196,7 @@ ColumnLayout {
+ 
+                         objectName: "taskbarTray"
+                         hiddenTrayOpen: root.popouts.hasCurrent && root.popouts.currentName === "trayhidden"
++                        onMenuRequested: (index, item) => root.togglePopout(`traymenu${index}`, item)
+                     }
+                 }
+             }
+diff --git a/modules/bar/BarWrapper.qml b/modules/bar/BarWrapper.qml
+index 1ae18a6..0ffb5c8 100644
+--- a/modules/bar/BarWrapper.qml
++++ b/modules/bar/BarWrapper.qml
+@@ -28,8 +28,8 @@ Item {
+         (content.item as Bar)?.closeTray();
+     }
+ 
+-    function checkPopout(y: real): void {
+-        (content.item as Bar)?.checkPopout(y);
++    function clickPopout(y: real): void {
++        (content.item as Bar)?.clickPopout(y);
+     }
+ 
+     function handleWheel(y: real, angleDelta: point): void {
+diff --git a/modules/bar/components/ActiveWindow.qml b/modules/bar/components/ActiveWindow.qml
+index 0b90cdd..bdd7f0d 100644
+--- a/modules/bar/components/ActiveWindow.qml
++++ b/modules/bar/components/ActiveWindow.qml
+@@ -90,19 +90,13 @@ Item {
+     Loader {
+         asynchronous: true
+         anchors.fill: parent
+-        active: !Config.bar.activeWindow.showOnHover
++        active: Config.bar.popouts.activeWindow
+ 
+         sourceComponent: MouseArea {
+             cursorShape: Qt.PointingHandCursor
+-            hoverEnabled: true
+-            onPositionChanged: {
+-                const popouts = root.bar.popouts;
+-                if (popouts.hasCurrent && popouts.currentName !== "activewindow")
+-                    popouts.hasCurrent = false;
+-            }
+             onClicked: {
+                 const popouts = root.bar.popouts;
+-                if (popouts.hasCurrent) {
++                if (popouts.hasCurrent && popouts.currentName === "activewindow") {
+                     popouts.hasCurrent = false;
+                 } else {
+                     popouts.currentName = "activewindow";
+diff --git a/modules/bar/components/Tray.qml b/modules/bar/components/Tray.qml
+index 7e397c9..b5aefc9 100644
+--- a/modules/bar/components/Tray.qml
++++ b/modules/bar/components/Tray.qml
+@@ -21,6 +21,8 @@ StyledRect {
+     property bool expanded
+     property bool hiddenTrayOpen
+ 
++    signal menuRequested(index: int, item: Item)
++
+     readonly property real nonAnimHeight: {
+         if (!Config.bar.tray.compact)
+             return layout.implicitHeight + padding * (hiddenArrow.visible && !Config.bar.tray.background ? 1 : 2); // No padding under the arrow
+@@ -77,11 +79,14 @@ StyledRect {
+             }
+ 
+             TrayItem {
++                id: trayItem
++
+                 anchors.horizontalCenter: parent?.horizontalCenter
++                onMenuRequested: root.menuRequested(TrayIcons.shown.indexOf(modelData), trayItem)
+             }
+         }
+ 
+-        // Opens the hidden tray (see checkPopout in Bar.qml)
++        // Opens the hidden tray (see clickPopout in Bar.qml)
+         Item {
+             id: hiddenArrow
+ 
+diff --git a/modules/bar/components/TrayItem.qml b/modules/bar/components/TrayItem.qml
+index 1416065..d418128 100644
+--- a/modules/bar/components/TrayItem.qml
++++ b/modules/bar/components/TrayItem.qml
+@@ -82,7 +82,7 @@ MouseArea {
+ 
+         if (event.button === Qt.MiddleButton) {
+             TrayIcons.setHidden(modelData, !inHiddenTray);
+-        } else if (inHiddenTray && modelData.hasMenu && (event.button === Qt.RightButton || modelData.onlyMenu)) {
++        } else if ((inHiddenTray || Config.bar.popouts.tray) && modelData.hasMenu && (event.button === Qt.RightButton || modelData.onlyMenu)) {
+             menuRequested();
+         } else if (event.button === Qt.LeftButton) {
+             modelData.activate();
+diff --git a/modules/drawers/EdgeZone.qml b/modules/drawers/EdgeZone.qml
+new file mode 100644
+index 0000000..5496976
+--- /dev/null
++++ b/modules/drawers/EdgeZone.qml
+@@ -0,0 +1,49 @@
++import QtQuick
++import Caelestia.Config
++import Caelestia.Scheme
++import qs.components
++import qs.components.effects
++import qs.services
++
++// Part of the screen border that opens a panel on click (see Interactions.qml).
++// While the panel is closed, hovering it shows a glow in its centre.
++Item {
++    id: root
++
++    required property int edge // Qt.TopEdge, Qt.RightEdge or Qt.BottomEdge
++    required property bool open
++    readonly property bool vertical: edge === Qt.RightEdge
++
++    signal clicked
++
++    clip: true
++
++    HoverHandler {
++        id: hover
++
++        cursorShape: Qt.PointingHandCursor
++    }
++
++    // The light is centred well outside the screen, so only its soft outer part
++    // is visible, fading out towards the inner side of the border
++    FrostedGlow {
++        readonly property real thickness: root.vertical ? root.width : root.height
++        readonly property real depth: thickness * 8.9
++        readonly property real outside: thickness * 3
++
++        width: root.vertical ? depth : root.width * 1.36
++        height: root.vertical ? root.height * 1.36 : depth
++        x: root.edge === Qt.RightEdge ? root.width + outside - width / 2 : (root.width - width) / 2
++        y: root.edge === Qt.TopEdge ? -outside - height / 2 : root.edge === Qt.BottomEdge ? root.height + outside - height / 2 : (root.height - height) / 2
++        gain: 3.3
++        color: Colours.palette.primary
++        opacity: root.enabled && hover.hovered && !root.open ? 1 : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.SlowEffects
++                duration: Tokens.anim.durations.expressiveSlowEffects * 2
++            }
++        }
++    }
++}
+diff --git a/modules/drawers/Interactions.qml b/modules/drawers/Interactions.qml
+index 742055a..bf8c1d9 100644
+--- a/modules/drawers/Interactions.qml
++++ b/modules/drawers/Interactions.qml
+@@ -81,6 +81,23 @@ CustomMouseArea {
+     hoverEnabled: true
+ 
+     onPressed: event => dragStart = Qt.point(event.x, event.y)
++    // Open the bar's menus, and the panels at the screen edges, on click
++    onClicked: event => {
++        if (event.button !== Qt.LeftButton || popouts.isDetached)
++            return;
++        if (Math.hypot(event.x - dragStart.x, event.y - dragStart.y) >= 8)
++            return; // It was a drag
++        if (event.x < bar.implicitWidth) {
++            bar.clickPopout(event.y);
++            return;
++        }
++        for (const zone of [dashboardZone, launcherZone, sessionZone, sidebarTopZone, sidebarBottomZone]) {
++            if (zone.enabled && zone.contains(mapToItem(zone, event.x, event.y))) {
++                zone.clicked();
++                return;
++            }
++        }
++    }
+     onContainsMouseChanged: {
+         if (!containsMouse) {
+             // Only hide if not activated by shortcut
+@@ -259,15 +276,81 @@ CustomMouseArea {
+             utilitiesShortcutActive = false;
+         }
+ 
+-        // Show popouts on hover
+-        if (x < bar.implicitWidth) {
+-            bar.checkPopout(y);
+-        } else if ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inPopoutHold(x, y) && !inLeftPanel(panels.popoutsWrapper, x, y)) {
++        // Hide popouts when the pointer leaves the bar and the popout
++        if (x >= bar.implicitWidth && (!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inPopoutHold(x, y) && !inLeftPanel(panels.popoutsWrapper, x, y)) {
+             popouts.hasCurrent = false;
+             bar.closeTray();
+         }
+     }
+ 
++    EdgeZone {
++        id: dashboardZone
++
++        edge: Qt.TopEdge
++        x: root.panels.x + root.panels.dashboard.x
++        width: root.panels.dashboard.width
++        height: root.borderThickness
++        enabled: !root.fullscreen && root.Config.dashboard.enabled && !root.Config.dashboard.showOnHover
++        open: root.screenState.dashboard
++        onClicked: {
++            root.screenState.dashboard = !root.screenState.dashboard;
++            // Otherwise it closes as soon as the pointer moves
++            root.dashboardShortcutActive = root.screenState.dashboard;
++        }
++    }
++
++    EdgeZone {
++        id: launcherZone
++
++        edge: Qt.BottomEdge
++        x: root.panels.x + root.panels.launcher.x
++        y: root.height - height
++        width: root.panels.launcher.width
++        height: root.borderThickness
++        enabled: !root.fullscreen && root.Config.launcher.enabled && !root.Config.launcher.showOnHover
++        open: root.screenState.launcher
++        onClicked: root.screenState.launcher = !root.screenState.launcher
++    }
++
++    // The right edge: session menu in the middle, sidebar above and below it
++    EdgeZone {
++        id: sessionZone
++
++        edge: Qt.RightEdge
++        x: root.width - width
++        y: root.panels.y + root.panels.sessionWrapper.y
++        width: root.borderThickness
++        height: root.panels.sessionWrapper.height
++        enabled: !root.fullscreen && root.Config.session.enabled
++        open: root.screenState.session
++        onClicked: root.screenState.session = !root.screenState.session
++    }
++
++    EdgeZone {
++        id: sidebarTopZone
++
++        edge: Qt.RightEdge
++        x: root.width - width
++        width: root.borderThickness
++        height: sessionZone.y
++        enabled: !root.fullscreen && root.Config.sidebar.enabled && !root.Config.sidebar.showOnHover
++        open: root.screenState.sidebar
++        onClicked: root.screenState.sidebar = !root.screenState.sidebar
++    }
++
++    EdgeZone {
++        id: sidebarBottomZone
++
++        edge: Qt.RightEdge
++        x: root.width - width
++        y: sessionZone.y + sessionZone.height
++        width: root.borderThickness
++        height: root.height - y
++        enabled: sidebarTopZone.enabled
++        open: root.screenState.sidebar
++        onClicked: sidebarTopZone.clicked()
++    }
++
+     // Monitor individual visibility changes
+     Connections {
+         function onLauncherChanged() {
