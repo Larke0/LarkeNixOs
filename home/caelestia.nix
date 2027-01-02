@@ -185,6 +185,8 @@ in
       osd.showOnHover = false; # Volume and brightness popup, only when they change
 
       services = {
+        audioIncrement = 0.02; # Volume change per scroll step
+        brightnessIncrement = 0.02;
         maxVolume = 1.5;
         sensorUnits = "Celsius";
         weatherUnits = "Celsius";
