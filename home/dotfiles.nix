@@ -58,7 +58,12 @@ in
 
   # Where Claude puts patches and preview images (see dots/claude/CLAUDE.md). Files
   # not used for 7 days are deleted, checked once a day
-  systemd.user.tmpfiles.rules = [ "d %C/claude-tmp 0700 - - 7d" ];
+  systemd.user.tmpfiles.rules = [
+    "d %C/claude-tmp 0700 - - 7d"
+    # MangoHud's performance logs (Left Shift + F2), never deleted. Set in
+    # modules/caelestia-theming.nix
+    "d %h/Documents/MangoHud 0755 - - -"
+  ];
 
   # Runs after the configuration state has been calculated and written (`writeBoundary`).
   # This hook handles items that *must* execute directly on the actual file system, 

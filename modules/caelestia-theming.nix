@@ -221,6 +221,7 @@ let
         cat ${../dots/MangoHud/MangoHud.conf}
         echo
         echo "font_file=${pkgs.rubik}/share/fonts/truetype/Rubik-Medium.ttf"
+        echo "output_folder=${config.home.homeDirectory}/Documents/MangoHud"
         ${lib.optionalString (config.caelestiaHost.mangohudGpu != null)
           ''echo "pci_dev=${config.caelestiaHost.mangohudGpu}"''}
         jq -er '.colours as $c
