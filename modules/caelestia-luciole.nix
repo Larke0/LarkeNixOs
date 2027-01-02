@@ -15,5 +15,6 @@
     [browser]
     terminal_command = "kitty"
     corner_radius_scale = 2.0
+    background_opacity = 0.7 # Blurred by dots/hypr/hyprland/rules.lua
   '';
 }
