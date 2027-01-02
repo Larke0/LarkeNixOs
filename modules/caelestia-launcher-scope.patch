@@ -1,0 +1,38 @@
+diff -ru a/modules/launcher/services/Apps.qml b/modules/launcher/services/Apps.qml
+--- a/modules/launcher/services/Apps.qml	2027-01-02 12:29:18.724260329 -0300
++++ b/modules/launcher/services/Apps.qml	2027-01-02 12:29:20.175257538 -0300
+@@ -8,24 +8,31 @@
+ Searcher {
+     id: root
+ 
++    // Run each app in its own systemd scope. Otherwise it's part of Caelestia's
++    // service, and systemd closes it when Caelestia restarts
++    readonly property list<string> ownScope: ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", "--"]
++
+     function launch(entry: DesktopEntry): void {
+         appDb.incrementFrequency(entry.id);
+ 
+         if (entry.runInTerminal)
+             Quickshell.execDetached({
+-                command: [...GlobalConfig.general.apps.terminal, `${Quickshell.shellDir}/assets/wrap_term_launch.sh`, ...entry.command],
++                command: [...ownScope, ...GlobalConfig.general.apps.terminal, `${Quickshell.shellDir}/assets/wrap_term_launch.sh`, ...entry.command],
+                 workingDirectory: entry.workingDirectory
+             });
+         else if (entry.categories.includes("Game"))
+             Quickshell.execDetached({
+-                command: entry.command,
++                command: [...ownScope, ...entry.command],
+                 workingDirectory: entry.workingDirectory,
+                 environment: {
+                     MANGOHUD: "1"
+                 }
+             });
+         else
+-            entry.execute();
++            Quickshell.execDetached({
++                command: [...ownScope, ...entry.command],
++                workingDirectory: entry.workingDirectory
++            });
+     }
+ 
+     function search(search: string): var {
