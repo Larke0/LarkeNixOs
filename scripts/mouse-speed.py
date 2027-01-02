@@ -426,10 +426,9 @@ class Service:
             title, *lines = self.status().split("\n")
             title = "Mouse " + title.lower()
         elif changed:
-            title = "Mouse at " + ", ".join(f"{m.dpi} DPI" for m in changed)
+            title = "Mouse DPI set to " + ", ".join(str(m.dpi) for m in changed)
             limited = not all(self.sensitivity(m)[1] for m in changed)
-            lines = [f"Can't reach speed {self.speed:g} at this DPI" if limited
-                     else f"Pointer speed still {self.speed:g}"]
+            lines = [f"Can't reach speed {self.speed:g} at this DPI"] if limited else []
         else:
             return
         fine = bool(mice) and all(self.sensitivity(m)[1] for m in mice)
