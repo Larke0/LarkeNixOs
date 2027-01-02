@@ -14,5 +14,6 @@
   xdg.configFile."luciole/config.toml".text = ''
     [browser]
     terminal_command = "kitty"
+    corner_radius_scale = 2.0
   '';
 }
