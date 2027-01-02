@@ -474,6 +474,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-luciole": {
+      "locked": {
+        "lastModified": 1798707818,
+        "narHash": "sha256-TbqgSnCgbXo0j6r/7eFWSHj5cYQFL4CGfG7kNivfRgU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "11059ad89cac3bcc4be50a035eeceb52e0545eec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "11059ad89cac3bcc4be50a035eeceb52e0545eec",
+        "type": "github"
+      }
+    },
     "nixpkgs-packages": {
       "locked": {
         "lastModified": 1796878850,
@@ -588,6 +604,7 @@
         "nixcord": "nixcord",
         "nixos-millennium": "nixos-millennium",
         "nixpkgs": "nixpkgs_5",
+        "nixpkgs-luciole": "nixpkgs-luciole",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "spicetify-nix": "spicetify-nix",
         "zen-browser": "zen-browser"

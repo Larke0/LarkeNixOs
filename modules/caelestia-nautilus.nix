@@ -1,4 +1,5 @@
-# Nautilus that follows Caelestia's colours while it is open.
+# Nautilus that follows Caelestia's colours while it is open. Luciole is the default file
+# manager (caelestia-luciole.nix), this one is the spare.
 #
 # Caelestia writes its colours to ~/.config/gtk-4.0/gtk.css, but GTK apps only read
 # that at startup. This Nautilus extension loads the file again when it changes.
@@ -25,6 +26,8 @@ let
         rm "$service"
         mv tmp.service "$service"
       done
+      # "Show in folder" in other apps goes through this name: leave it to Luciole
+      rm $out/share/dbus-1/services/org.freedesktop.FileManager1.service
     '';
   };
 in

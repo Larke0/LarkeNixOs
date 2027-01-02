@@ -1,4 +1,4 @@
-# Home Manager module: applies Caelestia's colours to kitty, starship, Spotify, Zen, MangoHud and the
+# Home Manager module: applies Caelestia's colours to kitty, starship, Spotify, Zen, MangoHud, Luciole and the
 # Papirus folder icons, and keeps the colour scheme tied to the wallpaper.
 { config, pkgs, lib, ... }:
 
@@ -234,11 +234,40 @@ let
     '';
   };
 
+  # Luciole's palette. Open windows reload it by themselves
+  lucioleTheme = pkgs.writeShellApplication {
+    name = "caelestia-luciole-theme";
+    runtimeInputs = with pkgs; [ coreutils jq ];
+    text = ''
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/caelestia"
+      out="''${XDG_CONFIG_HOME:-$HOME/.config}/luciole"
+      [ -e "$state/scheme.json" ] || exit 0
+      mkdir -p "$out"
+      tmp=$(mktemp "$out/.colors.XXXXXX")
+      trap 'rm -f "$tmp"' EXIT
+      jq -er '.colours as $c
+        | def hex: "#\($c[.] // error("missing \(.)"))";
+          # Luciole has the same names, but written like on_primary_container
+          (["primary", "onPrimary", "primaryContainer", "onPrimaryContainer",
+            "secondary", "onSecondary", "secondaryContainer", "onSecondaryContainer",
+            "tertiary", "onTertiary", "tertiaryContainer", "onTertiaryContainer",
+            "error", "onError", "errorContainer", "onErrorContainer",
+            "surface", "surfaceContainerLow", "surfaceContainer", "surfaceContainerHigh",
+            "surfaceContainerHighest", "onSurface", "onSurfaceVariant", "outlineVariant"]
+            | map({ key: gsub("(?<u>[A-Z])"; "_\(.u | ascii_downcase)"), value: hex }) | from_entries)
+          + { hover: ("surfaceContainerHighest" | hex), on_hover: ("onSurface" | hex),
+              shadow: "#000000", scrim: "#000000" }
+        | "[colors]", (to_entries[] | "\(.key) = \"\(.value)\"")' "$state/scheme.json" > "$tmp"
+      mv "$tmp" "$out/colors.toml"
+    '';
+  };
+
   postHook = pkgs.writeShellScript "caelestia-post-hook" ''
     ${kittyTheme}/bin/caelestia-kitty-theme || true
     ${spotifyTheme}/bin/caelestia-spotify-theme || true
     ${zenTheme}/bin/caelestia-zen-theme || true
     ${mangohudTheme}/bin/caelestia-mangohud-theme || true
+    ${lucioleTheme}/bin/caelestia-luciole-theme || true
     ${tintFolders}/bin/caelestia-tint-folders
   '';
 in

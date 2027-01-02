@@ -4,6 +4,9 @@
 	inputs = {
 		nixpkgs.url = "nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
+    # Only for Luciole 1.3.0. Once nixpkgs-unstable has it too, remove this and use
+    # unstable's in modules/caelestia-luciole.nix
+    nixpkgs-luciole.url = "github:NixOS/nixpkgs/11059ad89cac3bcc4be50a035eeceb52e0545eec";
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=v0.7.0";
     hydra-launcher.url = "path:/etc/nixos/modules/hydra-launcher";
     nixcord.url = "github:FlameFlag/nixcord";

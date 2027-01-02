@@ -5,7 +5,7 @@
 -- Local Path & Variable Definitions
 -- -----------------------------------------------------------------------------
 local terminal = "kitty"
-local fileManager = "nautilus --new-window"
+local fileManager = "luciole"
 local menu = "caelestia shell ipc call drawers toggle launcher"
 local browser = "zen-twilight"
 

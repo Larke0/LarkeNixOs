@@ -129,7 +129,7 @@ in
       general = {
         showOverFullscreen = true;
         apps = {
-          explorer = [ "nautilus" "--new-window" ];
+          explorer = [ "luciole" ];
           terminal = [ "kitty" ];
         };
         idle = {
