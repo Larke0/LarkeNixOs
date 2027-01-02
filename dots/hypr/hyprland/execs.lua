@@ -25,4 +25,11 @@ hl.on("hyprland.start", function()
 		'sleep 5; cd "$(dirname "$(readlink -f "$(command -v zen-twilight)")")"/../lib/zen-bin-* '
 			.. "&& cat libxul.so omni.ja browser/omni.ja > /dev/null"
 	)
+
+	-- Proton VPN, hidden in the tray. It only starts hidden if the tray is already there,
+	-- so wait for Caelestia, up to 30 seconds
+	hl.exec_cmd(
+		"for _ in $(seq 30); do busctl --user status org.kde.StatusNotifierWatcher > /dev/null 2>&1 && break; sleep 1; done; "
+			.. "exec protonvpn-app --start-minimized"
+	)
 end)
