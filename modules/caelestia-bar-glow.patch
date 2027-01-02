@@ -1,0 +1,157 @@
+diff --git a/modules/bar/Bar.qml b/modules/bar/Bar.qml
+index cbe5479..b3f8950 100644
+--- a/modules/bar/Bar.qml
++++ b/modules/bar/Bar.qml
+@@ -19,6 +19,15 @@ ColumnLayout {
+     required property bool fullscreen
+     readonly property int vPadding: Tokens.padding.large
+ 
++    // The button under the pointer, for BarGlow.qml
++    readonly property var hovered: {
++        const item = hover.hovered ? clickableAt(hover.point.position.y) : null;
++        return item ? {
++            item,
++            area: item.mapToItem(root, 0, 0, item.width, item.height)
++        } : null;
++    }
++
+     function closeTray(): void {
+         if (!Config.bar.tray.compact)
+             return;
+@@ -36,6 +45,35 @@ ColumnLayout {
+         popouts.hasCurrent = true;
+     }
+ 
++    // What a click at this height would open, if anything
++    function clickableAt(y: real): Item {
++        const ch = childAt(width / 2, y) as EntryWrapper;
++        switch (ch?.entryId) {
++        case "logo":
++            return Config.launcher.enabled ? ch.item : null;
++        case "power":
++            return Config.session.enabled ? ch.item : null;
++        case "activeWindow":
++            return Config.bar.popouts.activeWindow ? ch.item : null;
++        case "statusIcons":
++            {
++                if (!Config.bar.popouts.statusIcons)
++                    return null;
++                const items = (ch.item as StatusIcons).items;
++                const icon = items.childAt(items.width / 2, mapToItem(items, 0, y).y);
++                return icon?.name === "gamerecorder" ? null : icon;
++            }
++        case "tray":
++            {
++                const tray = ch.item as Tray;
++                if (Config.bar.tray.compact && !tray.expanded)
++                    return tray.expandIcon;
++                return tray.layout.childAt(tray.layout.width / 2, mapToItem(tray.layout, 0, y).y);
++            }
++        }
++        return null;
++    }
++
+     // Closes the menu if it's already open
+     function togglePopout(name: string, item: Item): void {
+         if (popouts.hasCurrent && popouts.currentName === name) {
+@@ -125,6 +163,10 @@ ColumnLayout {
+ 
+     spacing: Tokens.spacing.medium
+ 
++    HoverHandler {
++        id: hover
++    }
++
+     // Show where to drop an icon that is dragged off the bar
+     Connections {
+         function onDraggingShownChanged(): void {
+diff --git a/modules/bar/BarGlow.qml b/modules/bar/BarGlow.qml
+new file mode 100644
+index 0000000..56b6ba7
+--- /dev/null
++++ b/modules/bar/BarGlow.qml
+@@ -0,0 +1,58 @@
++import QtQuick
++import QtQuick.Effects
++import Caelestia.Config
++import Caelestia.Scheme
++import qs.components
++import qs.services
++
++// Highlights the hovered button of the bar, following its shape
++Item {
++    id: root
++
++    property var hovered // From Bar.qml: the button and its area, or null
++    property Item lastItem
++    property int current
++    property bool lit
++
++    onHoveredChanged: {
++        const item = hovered?.item ?? null;
++        if (item !== lastItem) {
++            lastItem = item;
++            if (item)
++                current = 1 - current;
++        }
++        if (item)
++            (glows.itemAt(current) as Glow).area = hovered.area;
++        lit = item !== null;
++    }
++
++    // Two, so one can fade out where it was while the other fades in
++    Repeater {
++        id: glows
++
++        model: 2
++
++        Glow {}
++    }
++
++    component Glow: RectangularShadow {
++        required property int index
++        property rect area
++
++        x: area.x + (area.width - width) / 2
++        y: area.y - 3
++        width: Math.min(area.width + 10, Tokens.sizes.bar.innerWidth - Tokens.padding.extraSmall * 2)
++        height: area.height + 6
++        radius: Math.min(width, height) / 2
++        blur: 5
++        color: Colours.palette.primary
++        opacity: root.lit && root.current === index ? 0.16 : 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.SlowEffects
++                duration: Tokens.anim.durations.expressiveSlowEffects * 2
++            }
++        }
++    }
++}
+diff --git a/modules/bar/BarWrapper.qml b/modules/bar/BarWrapper.qml
+index 0ffb5c8..9591176 100644
+--- a/modules/bar/BarWrapper.qml
++++ b/modules/bar/BarWrapper.qml
+@@ -88,4 +88,9 @@ Item {
+             fullscreen: root.fullscreen
+         }
+     }
++
++    BarGlow {
++        anchors.fill: content
++        hovered: (content.item as Bar)?.hovered ?? null
++    }
+ }
+diff --git a/modules/bar/components/Power.qml b/modules/bar/components/Power.qml
+index 1a22c72..f13cb4c 100644
+--- a/modules/bar/components/Power.qml
++++ b/modules/bar/components/Power.qml
+@@ -18,6 +18,7 @@ Item {
+         implicitWidth: implicitHeight
+         implicitHeight: icon.implicitHeight + Tokens.padding.small
+         radius: Tokens.rounding.full
++        stateOpacity: 0 // BarGlow.qml highlights it instead
+         onClicked: root.screenState.session = !root.screenState.session
+     }
+ 

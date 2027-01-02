@@ -26,6 +26,8 @@ question, stop there.
   rebuilding: render the options to an image, open it on my screen, and ask which
   one I prefer. Wait for my answer. Skip this only if the choice is obvious, for
   example when I gave an exact value.
+  Save previews in a temporary folder (`$CLAUDE_JOB_DIR/tmp`, or a new one from
+  `mktemp -d`), never in `~/Pictures` or anywhere else in my home.
 - `rebuild` and `npush` are my own commands, and both call `sudo`. Inside the
   root script, use their steps instead, with `set -euo pipefail` so nothing is
   pushed if the rebuild fails:
