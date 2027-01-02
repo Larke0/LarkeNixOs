@@ -1,5 +1,5 @@
 # Links the files in dots/ into ~/.config
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   # Links to a path on disk instead of copying it into the Nix store
@@ -87,5 +87,22 @@ in
     done
     run mkdir -p "$HOME/.config/btop/themes" "$HOME/.config/hypr/custom"
     run touch "$HOME/.config/hypr/custom/hyprland.lua"
+  '';
+
+  # Claude Code saves its own choices (theme, model) in settings.json, so it has to
+  # stay writable. Only what's in dots/claude/settings.json is set again on each
+  # rebuild, the rest is kept. Removing a setting there doesn't remove it here.
+  home.activation.claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    claudeSettings="$HOME/.claude/settings.json"
+    if [ ! -s "$claudeSettings" ]; then
+      run install -Dm644 ${../dots/claude/settings.json} "$claudeSettings"
+    elif claudeMerged=$(${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$claudeSettings" ${../dots/claude/settings.json}); then
+      if [ ! -v DRY_RUN ]; then
+        printf '%s\n' "$claudeMerged" > "$claudeSettings.new"
+        mv "$claudeSettings.new" "$claudeSettings"
+      fi
+    else
+      warnEcho "$claudeSettings isn't valid JSON, left as it is"
+    fi
   '';
 }

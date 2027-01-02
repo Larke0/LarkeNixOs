@@ -1,0 +1,17 @@
+{
+  "preferredNotifChannel": "notifications_disabled",
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "notify-send -a \"Claude Code\" \"Claude Code\" \"$(jq -r '.message // \"Claude needs your attention\"')\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
