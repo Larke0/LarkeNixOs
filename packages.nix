@@ -130,7 +130,6 @@ in
 
     # System utils
     qbittorrent
-    file-roller
     gnutar
     xz
     onlyoffice-desktopeditors

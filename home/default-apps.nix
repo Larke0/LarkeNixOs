@@ -35,6 +35,24 @@ let
     "application/vnd.oasis.opendocument.spreadsheet" # .ods
     "text/csv" # .csv
   ];
+
+  archiveTypes = [
+    "application/zip"
+    "application/x-7z-compressed" # .7z
+    "application/vnd.rar" # .rar
+    "application/x-rar"
+    "application/x-rar-compressed"
+    "application/x-tar" # .tar
+    "application/x-compressed-tar" # .tar.gz
+    "application/x-bzip-compressed-tar" # .tar.bz2
+    "application/x-bzip2-compressed-tar"
+    "application/x-xz-compressed-tar" # .tar.xz
+    "application/x-zstd-compressed-tar" # .tar.zst
+    "application/gzip" # .gz
+    "application/x-bzip2" # .bz2
+    "application/x-xz" # .xz
+    "application/zstd" # .zst
+  ];
 in
 
 {
@@ -47,6 +65,7 @@ in
     (lib.genAttrs imageTypes (_: "org.kde.gwenview.desktop")) // # Maps all imageTypes to Gwenview Image Viewer
     (lib.genAttrs docTypes (_: "onlyoffice-desktopeditors.desktop")) //   # Maps all the doc types to Onlyoffice
     (lib.genAttrs sheetTypes (_: "onlyoffice-desktopeditors.desktop")) // # Maps all the sheet types to Onlyoffice
+    (lib.genAttrs archiveTypes (_: "dev.noctalia.luciole.desktop")) // # Maps all the archive types to Luciole
     {
       "inode/directory" = "dev.noctalia.luciole.desktop";
       "text/plain" = "nvim-kitty.desktop";
@@ -54,7 +73,6 @@ in
       "x-scheme-handler/https" = "zen-twilight.desktop";
       "x-scheme-handler/about" = "zen-twilight.desktop";
       "x-scheme-handler/unknown" = "zen-twilight.desktop";
-      "application/zip" = "dev.noctalia.luciole.desktop";
       "application/pdf" = "onlyoffice-desktopeditors.desktop";
     };
   };
