@@ -16,6 +16,7 @@
     ./dotfiles.nix
     ./ffxiv.nix
     ./flatpak.nix
+    ./mouse-speed.nix
     ./rebuild.nix
     ./recorder.nix
     ./screenshots.nix

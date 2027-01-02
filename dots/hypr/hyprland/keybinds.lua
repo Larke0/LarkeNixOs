@@ -137,6 +137,10 @@ hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", act
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
+-- Pointer speed, the same at any DPI (home/mouse-speed.nix)
+hl.bind("SUPER + ALT + equal", hl.dsp.exec_cmd("mouse-speed up"), { repeating = true })
+hl.bind("SUPER + ALT + minus", hl.dsp.exec_cmd("mouse-speed down"), { repeating = true })
+
 -- -----------------------------------------------------------------------------
 -- 3. Audio Controls & System Hardware Keys
 -- -----------------------------------------------------------------------------

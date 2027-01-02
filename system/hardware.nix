@@ -30,5 +30,13 @@
 
   services.ratbagd.enable = true;
 
+  # Lets whoever is logged in talk to Logitech mice, for home/mouse-speed.nix. In a
+  # file of its own because uaccess only works before 73-seat-late.rules
+  services.udev.packages = [
+    (pkgs.writeTextDir "lib/udev/rules.d/70-logitech-hidpp.rules" ''
+      SUBSYSTEM=="hidraw", KERNELS=="0003:046D:*|0005:046D:*", TAG+="uaccess"
+    '')
+  ];
+
   services.udisks2.enable = true;
 }
