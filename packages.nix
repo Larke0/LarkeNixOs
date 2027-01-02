@@ -129,6 +129,7 @@ in
     p7zip          # 7z archives
 
     # System utils
+    qbittorrent
     file-roller
     gnutar
     xz
