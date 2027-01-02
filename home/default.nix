@@ -24,6 +24,7 @@
     ./spotify.nix
     ./steam.nix
     ./theme.nix
+    ./yt-transcript.nix
 
     ../modules/caelestia-host.nix
     ../modules/caelestia-luciole.nix

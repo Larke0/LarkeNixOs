@@ -53,3 +53,10 @@ question, stop there.
 - This file is `/etc/nixos/dots/claude/CLAUDE.md`, linked to `~/.claude/CLAUDE.md`
   on both machines (suika, the laptop, and kohaku, the desktop). Edit it there.
   Edits apply without a rebuild, but still need a commit and push.
+
+# YouTube videos
+
+To read a YouTube video, run `yt-transcript <url> [language]`
+(`scripts/yt-transcript.sh` in my NixOS config). If YouTube blocks it, it uses my
+Zen cookies, so the request counts as my account: only run it for videos I ask
+about, one at a time, never in bulk.
