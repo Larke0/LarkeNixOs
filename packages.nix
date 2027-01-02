@@ -141,7 +141,9 @@ in
     tree
     imagemagick
     yt-dlp
-    proton-vpn
+    (proton-vpn.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./modules/proton-vpn-tray.patch ]; # Open from the launcher after starting hidden, and keep the tray icon when Caelestia restarts
+    }))
     wireguard-tools
     zathura
     ddcutil
