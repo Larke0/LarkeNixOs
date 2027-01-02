@@ -56,6 +56,10 @@ in
   # apply without a rebuild
   home.file.".claude/CLAUDE.md".source = link "/etc/nixos/dots/claude/CLAUDE.md";
 
+  # Where Claude puts patches and preview images (see dots/claude/CLAUDE.md). Files
+  # not used for 7 days are deleted, checked once a day
+  systemd.user.tmpfiles.rules = [ "d %C/claude-tmp 0700 - - 7d" ];
+
   # Runs after the configuration state has been calculated and written (`writeBoundary`).
   # This hook handles items that *must* execute directly on the actual file system, 
   # such as cloning networks or preparing placeholder tracking logs.

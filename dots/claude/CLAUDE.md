@@ -18,6 +18,10 @@ question, stop there.
 - Use a single polkit prompt: prepare and check the edit as my user first
   (diff, `nix-instantiate --parse`), then run one root script that does
   everything. Run it in the background, because rebuilds can be slow.
+- Put patches, preview images and other throwaway files in a new folder inside
+  `~/.cache/claude-tmp` (`mkdir -p` it first), never directly in my home folder.
+  Files there are deleted after 7 days without use (`home/dotfiles.nix`), so
+  anything I should keep goes somewhere else.
 - For cosmetic changes (how something looks or animates), show me before
   rebuilding: render the options to an image, open it on my screen, and ask which
   one I prefer. Wait for my answer. Skip this only if the choice is obvious, for
