@@ -27,7 +27,6 @@
 
     ../modules/caelestia-host.nix
     ../modules/caelestia-luciole.nix
-    ../modules/caelestia-nautilus.nix
     ../modules/caelestia-spicetify.nix
     ../modules/caelestia-theming.nix
     ../modules/caelestia-zen.nix

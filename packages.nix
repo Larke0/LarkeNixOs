@@ -7,7 +7,7 @@
 # run "rebuild". To look for packages: https://search.nixos.org/packages
 #
 # Programs that need settings are turned on in system/ and home/ instead: Steam,
-# Hyprland, Discord, Spotify, Zen, Luciole, Nautilus and Caelestia.
+# Hyprland, Discord, Spotify, Zen, Luciole and Caelestia.
 
 { config, lib, pkgs, pkgs-unstable, inputs, ... }:
 

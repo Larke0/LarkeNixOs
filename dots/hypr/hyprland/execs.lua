@@ -12,14 +12,6 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 	hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 
-	-- Keep Nautilus loaded in the background, so the first window opens quickly too.
-	-- Without NAUTILUS_PERSIST it quits after 12 seconds with no windows.
-	-- Off while Luciole is the default file manager: uncomment to bring it back
-	-- hl.exec_cmd(
-	-- 	"until systemctl --user -q is-active graphical-session.target; do sleep 1; done; "
-	-- 		.. "NAUTILUS_PERSIST=1 exec nautilus --gapplication-service"
-	-- )
-
 	-- Read Zen's biggest files into memory, so its first launch doesn't wait for the disk.
 	-- Zen itself isn't started, and Linux drops them again if something needs the memory
 	hl.exec_cmd(

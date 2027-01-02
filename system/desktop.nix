@@ -56,7 +56,7 @@
   };
 
   # Who asked polkit for root, for Caelestia's password prompt. Apps like
-  # Nautilus (through gvfs) ask polkit over D-Bus, and only polkitd knows who is
+  # Luciole (through gvfs) ask polkit over D-Bus, and only polkitd knows who is
   # asking. It tells the prompt agent in BeginAuthentication, and only root can
   # watch that, so this watches those calls alone and writes who asked to
   # /run/polkit-asker/asker. See polkit-asker.sh
