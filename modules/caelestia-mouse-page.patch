@@ -1,0 +1,457 @@
+A Mouse & touchpad page in the settings, with the pointer speeds of mouse-speed
+(home/mouse-speed.nix) and the mouse's battery. Also a toast when that is low.
+--- a/shell.qml
++++ b/shell.qml
+@@ -61,6 +61,7 @@
+     Shortcuts {}
+     IpcReceiver {}
+     BatteryMonitor {}
++    MouseBattery {}
+     BlurController {}
+     GameMode {}
+     IdleInhibit {}
+--- a/modules/nexus/PageRegistry.qml
++++ b/modules/nexus/PageRegistry.qml
+@@ -42,6 +42,12 @@
+             description: Tr.tr("App volumes, sound devices"),
+             category: "connectivity"
+         },
++        {
++            label: Tr.tr("Mouse & touchpad"),
++            icon: "mouse",
++            description: Tr.tr("Pointer speed, mouse battery"),
++            category: "connectivity"
++        },
+ 
+         {
+             label: Tr.tr("Plugins"),
+--- a/modules/nexus/PageCompRegistry.qml
++++ b/modules/nexus/PageCompRegistry.qml
+@@ -92,6 +92,14 @@
+                 }
+             }
+         },
++        Component {
++            // Mouse
++            StackPage {
++                Component {
++                    MousePage {}
++                }
++            }
++        },
+ 
+         Component {
+             PlaceholderComp {}
+--- /dev/null
++++ b/modules/nexus/pages/MousePage.qml
+@@ -0,0 +1,246 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Layouts
++import Quickshell.Services.UPower
++import Caelestia.Config
++import Caelestia.I18n
++import Caelestia.Scheme
++import qs.components
++import qs.components.controls
++import qs.services
++import qs.utils
++import qs.modules.nexus.common
++
++PageBase {
++    id: root
++
++    title: Tr.tr("Mouse & touchpad")
++
++    ColumnLayout {
++        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.top: parent.top
++        width: root.cappedWidth
++        spacing: Tokens.spacing.extraSmall / 2
++
++        SectionHeader {
++            first: true
++            text: Tr.tr("Mouse speed")
++        }
++
++        // The slider goes from a quarter of the default speed to 4 times it, with the
++        // default in the middle. Each step to the right is the same percentage faster
++        SpeedCard {
++            speed: MouseSpeed.mouse
++            icon: "speed"
++            subtext: Tr.tr("Pixels for each inch the mouse moves")
++            step: 10
++            position: 0.5 + Math.log(speed.value / speed.defaultValue) / Math.log(4) / 2
++            onMoved: pos => speed.set(speed.defaultValue * Math.pow(4, (pos - 0.5) * 2))
++        }
++
++        ResetRow {
++            speed: MouseSpeed.mouse
++            subtext: Tr.tr("Back to %1").arg(speed.defaultValue)
++        }
++
++        Repeater {
++            id: mice
++
++            model: MouseSpeed.mouse.devices
++
++            MouseRow {
++                Layout.topMargin: index === 0 ? Tokens.spacing.large - Tokens.spacing.extraSmall / 2 : 0
++                first: index === 0
++                last: index === mice.count - 1
++            }
++        }
++
++        SectionHeader {
++            visible: touchpadCard.visible
++            text: Tr.tr("Touchpad speed")
++        }
++
++        SpeedCard {
++            id: touchpadCard
++
++            visible: MouseSpeed.touchpad.devices.length > 0
++            speed: MouseSpeed.touchpad
++            icon: "trackpad_input"
++            subtext: Tr.tr("Percent of its normal speed")
++            step: 5
++            position: (speed.value - speed.slowest) / (speed.fastest - speed.slowest)
++            onMoved: pos => speed.set(speed.slowest + pos * (speed.fastest - speed.slowest))
++        }
++
++        ResetRow {
++            visible: touchpadCard.visible
++            speed: MouseSpeed.touchpad
++            subtext: Tr.tr("Back to %1%").arg(speed.defaultValue)
++        }
++    }
++
++    component SpeedCard: ConnectedRect {
++        id: card
++
++        required property var speed
++        property alias icon: icon.text
++        property string subtext
++        property real step
++        property real position
++
++        signal moved(pos: real)
++
++        Layout.fillWidth: true
++        first: true
++        implicitHeight: layout.implicitHeight + Tokens.padding.large + Tokens.padding.largeIncreased
++
++        ColumnLayout {
++            id: layout
++
++            anchors.fill: parent
++            anchors.margins: Tokens.padding.largeIncreased
++            anchors.topMargin: Tokens.padding.large
++            spacing: Tokens.spacing.medium
++
++            RowLayout {
++                Layout.fillWidth: true
++                spacing: Tokens.spacing.medium
++
++                MaterialIcon {
++                    id: icon
++
++                    color: Colours.palette.onSurfaceVariant
++                    fontStyle: Tokens.font.icon.medium
++                }
++
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 0
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        text: Tr.tr("Speed")
++                        font: Tokens.font.body.small
++                        elide: Text.ElideRight
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        text: MouseSpeed.running ? card.subtext : Tr.tr("The mouse-speed service isn't running")
++                        color: Colours.palette.outline
++                        font: Tokens.font.label.small
++                        elide: Text.ElideRight
++                    }
++                }
++
++                StyledSpinBox {
++                    enabled: MouseSpeed.running
++                    from: card.speed.slowest
++                    to: card.speed.fastest
++                    stepSize: card.step
++                    value: card.speed.value
++                    cLayer: 2
++                    onValueModified: {
++                        card.speed.set(value);
++                        value = Qt.binding(() => card.speed.value); // Its buttons break the binding
++                    }
++                }
++            }
++
++            StyledSlider {
++                Layout.fillWidth: true
++                implicitHeight: Tokens.padding.medium * 2
++                radius: Tokens.rounding.small
++                enabled: MouseSpeed.running
++                value: Math.max(0, Math.min(1, card.position || 0))
++                onInteraction: v => card.moved(v)
++            }
++        }
++    }
++
++    component ResetRow: RowButton {
++        required property var speed
++
++        last: true
++        icon: "restart_alt"
++        text: Tr.tr("Reset")
++        disabled: !MouseSpeed.running || speed.value === speed.defaultValue
++        onClicked: speed.reset()
++    }
++
++    component MouseRow: ConnectedRect {
++        id: row
++
++        required property var modelData
++        required property int index
++
++        // UPower names it after the mouse, sometimes without the "Mouse" at the end
++        readonly property UPowerDevice battery: UPower.devices.values.find(d => !d.isLaptopBattery && d.model && row.modelData.name.startsWith(d.model)) ?? null
++        readonly property bool hasBattery: modelData.ready && battery !== null && battery.percentage > 0
++        readonly property bool charging: hasBattery && [UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged, UPowerDeviceState.PendingCharge].includes(battery.state)
++        readonly property color batteryColour: hasBattery && !charging && battery.percentage <= 0.2 ? Colours.palette.error : Colours.palette.onSurfaceVariant
++
++        readonly property string subtext: {
++            if (!modelData.ready)
++                return Tr.tr("Off or asleep. The speed applies when it wakes up");
++            if (!modelData.exact)
++                return modelData.dpi ? Tr.tr("Can't reach this speed at this DPI") : Tr.tr("Can't go faster than twice its own speed");
++            return modelData.dpi ? Tr.tr("%1 DPI").arg(modelData.dpi) : "";
++        }
++
++        Layout.fillWidth: true
++        implicitHeight: content.implicitHeight + Tokens.padding.medium * 2
++
++        RowLayout {
++            id: content
++
++            anchors.fill: parent
++            anchors.margins: Tokens.padding.medium
++            anchors.leftMargin: Tokens.padding.largeIncreased
++            anchors.rightMargin: Tokens.padding.largeIncreased
++            spacing: Tokens.spacing.medium
++
++            MaterialIcon {
++                text: "mouse"
++                color: Colours.palette.onSurfaceVariant
++                fontStyle: Tokens.font.icon.medium
++            }
++
++            ColumnLayout {
++                Layout.fillWidth: true
++                spacing: 0
++
++                StyledText {
++                    Layout.fillWidth: true
++                    text: row.modelData.name
++                    font: Tokens.font.body.small
++                    elide: Text.ElideRight
++                }
++
++                StyledText {
++                    Layout.fillWidth: true
++                    visible: text
++                    text: row.subtext
++                    color: Colours.palette.outline
++                    font: Tokens.font.label.small
++                    elide: Text.ElideRight
++                }
++            }
++
++            StyledText {
++                visible: row.hasBattery
++                text: row.hasBattery ? Strings.percentOne(row.battery.percentage) : ""
++                color: row.batteryColour
++                font: Tokens.font.body.small
++            }
++
++            MaterialIcon {
++                visible: row.hasBattery
++                text: row.hasBattery ? Icons.getBatteryIcon(row.battery.percentage, row.charging) : ""
++                color: row.batteryColour
++                fontStyle: Tokens.font.icon.medium
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/services/MouseSpeed.qml
+@@ -0,0 +1,108 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// The pointer speed of the mice and of the touchpads. The mouse-speed service from
++// the NixOS config (scripts/mouse-speed.py) does the work, saves the speeds on this
++// machine, and writes what it's doing to a file that this reads.
++Singleton {
++    id: root
++
++    property var status: ({})
++    readonly property bool running: !!status.mouse
++    readonly property Speed mouse: Speed {
++        kind: "mouse"
++    }
++    readonly property Speed touchpad: Speed {
++        kind: "touchpad"
++    }
++
++    component Speed: Scope {
++        id: speed
++
++        required property string kind
++        readonly property var status: root.status[kind] ?? ({})
++        readonly property real value: wanted || (status.speed ?? 0)
++        readonly property real defaultValue: status.default ?? 0
++        readonly property real slowest: status.slowest ?? 1 // Wide, so the number box doesn't cut the speed while loading
++        readonly property real fastest: status.fastest ?? 20000
++        readonly property var devices: status.devices ?? []
++
++        property real wanted // Asked for, but the service doesn't have it yet
++        property bool again // Asked for something else meanwhile
++
++        function command(...args): var {
++            return ["mouse-speed", ...(kind === "touchpad" ? [kind] : []), ...args, "quiet"];
++        }
++
++        function set(value: real): void {
++            wanted = Math.round(Math.max(slowest, Math.min(fastest, value)));
++            send();
++        }
++
++        function reset(): void {
++            wanted = 0;
++            again = false;
++            Quickshell.execDetached(command("reset"));
++        }
++
++        // One at a time, so they stay in order when the slider sends many
++        function send(): void {
++            if (setter.running) {
++                again = true;
++                return;
++            }
++            again = false;
++            setter.command = command("set", String(wanted));
++            setter.running = true;
++        }
++
++        Process {
++            id: setter
++
++            onExited: {
++                if (speed.again && speed.wanted)
++                    speed.send();
++                else
++                    settle.restart();
++            }
++        }
++
++        // Lets the file catch up, so the slider doesn't jump back for a moment
++        Timer {
++            id: settle
++
++            interval: 300
++            onTriggered: {
++                if (!setter.running)
++                    speed.wanted = 0;
++            }
++        }
++    }
++
++    Timer {
++        id: retry
++
++        interval: 2000
++        onTriggered: file.reload()
++    }
++
++    FileView {
++        id: file
++
++        path: `${Quickshell.env("XDG_RUNTIME_DIR")}/mouse-speed.json`
++        printErrors: false
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: {
++            try {
++                root.status = JSON.parse(text());
++            } catch (error) {
++                retry.restart();
++            }
++        }
++        onLoadFailed: retry.restart()
++    }
++}
+--- /dev/null
++++ b/daemons/MouseBattery.qml
+@@ -0,0 +1,50 @@
++import QtQuick
++import QtQml
++import Quickshell
++import Quickshell.Services.UPower
++import Caelestia
++import Caelestia.I18n
++import qs.utils
++
++// Warns when the battery of a mouse or a touchpad is low. BatteryMonitor only
++// does it for the computer's.
++Scope {
++    id: root
++
++    property var levels: [20, 10] // The last one is critical
++
++    Instantiator {
++        model: UPower.devices
++
++        QtObject {
++            id: device
++
++            required property UPowerDevice modelData
++            readonly property real percentage: Math.round(modelData.percentage * 100)
++            // Charging, or off and not saying how much it has
++            readonly property bool discharging: modelData.state === UPowerDeviceState.Discharging && percentage > 0
++            readonly property bool pointer: [UPowerDeviceType.Mouse, UPowerDeviceType.Touchpad].includes(modelData.type)
++            property real warned: 101 // The lowest level that it warned about
++
++            function check(): void {
++                if (!pointer || !modelData.ready)
++                    return;
++                if ([UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged].includes(modelData.state) || percentage > root.levels[0] + 5)
++                    warned = 101;
++                if (!discharging)
++                    return;
++
++                const level = Math.min(...root.levels.filter(l => percentage <= l));
++                if (level >= warned)
++                    return;
++                warned = level;
++                const critical = level === root.levels[root.levels.length - 1];
++                Toaster.toast(modelData.type === UPowerDeviceType.Mouse ? Tr.tr("Mouse battery is low") : Tr.tr("Touchpad battery is low"), Tr.tr("%1 has %2 left").arg(modelData.model).arg(Strings.percentOne(modelData.percentage)), "battery_android_alert", critical ? Toast.Error : Toast.Warning);
++            }
++
++            readonly property string summary: `${modelData.ready} ${modelData.state} ${percentage}`
++            onSummaryChanged: Qt.callLater(check)
++            Component.onCompleted: Qt.callLater(check)
++        }
++    }
++}

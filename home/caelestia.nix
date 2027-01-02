@@ -50,6 +50,7 @@ in
         ../modules/caelestia-battery-percentage.patch # Show the percentage on the battery icon on hover
         ../modules/caelestia-bar-glow.patch # Glow behind the bar's buttons on hover, in their shape
         ../modules/caelestia-workspace-scroll.patch # Scrolling over the bar's workspaces wraps around, like SUPER + scroll
+        ../modules/caelestia-mouse-page.patch # Mouse & touchpad page in the settings (see mouse-speed.nix), and a toast when the mouse battery is low
       ];
       postPatch = (old.postPatch or "") + ''
         for f in PageRegistry PageCompRegistry; do
